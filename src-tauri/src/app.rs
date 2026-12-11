@@ -1,30 +1,146 @@
 //! The tray app: one instance, no Dock icon, an engine supervisor in the managed state.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use ocr_core::cli::log_path;
 use ocr_core::engine::{Engine, EngineConfig, ModelFiles, locate_server};
 use ocr_core::models::{models_root, resolve_model_dir};
 use ocr_core::supervisor::{EngineState, Supervisor};
+use ocr_core::text::OutputOptions;
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
 
-use crate::tray;
+use crate::capture::{capture_region, has_screen_recording, request_screen_recording};
+use crate::flow::{CaptureOutcome, Effects, run_capture};
+use crate::locale::{t, t_with};
+use crate::settings::{self, Settings};
+use crate::tray::{self, TrayItems, id};
 
-/// Engine idle timeout until the settings window (Task 7) sets one.
-const DEFAULT_IDLE: Duration = Duration::from_secs(5 * 60);
+/// The user's settings and where they live, plus the flag that keeps captures from overlapping.
+struct AppState {
+    settings: Mutex<Settings>,
+    path: PathBuf,
+    capturing: AtomicBool,
+}
+
+impl AppState {
+    fn settings(&self) -> MutexGuard<'_, Settings> {
+        self.settings.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+fn idle_timeout(minutes: Option<u32>) -> Option<Duration> {
+    minutes.map(|m| Duration::from_secs(u64::from(m) * 60))
+}
+
+/// Apply a tray format choice. The two formats are mutually exclusive; "keep line breaks" is the
+/// opposite of `join_lines`. Returns whether anything changed.
+fn apply_choice(s: &mut Settings, menu_id: &str) -> bool {
+    let before = s.clone();
+    match menu_id {
+        id::FORMAT_UNICODE => s.wylie = false,
+        id::FORMAT_WYLIE => s.wylie = true,
+        id::KEEP_LINES => s.join_lines = !s.join_lines,
+        _ => {}
+    }
+    *s != before
+}
+
+/// A format or line-break item was clicked: update, persist and re-mirror the menu.
+pub fn apply_menu_choice(app: &AppHandle, menu_id: &str) {
+    let state = app.state::<AppState>();
+    let snapshot = {
+        let mut s = state.settings();
+        if apply_choice(&mut s, menu_id)
+            && let Err(e) = settings::save(&state.path, &s)
+        {
+            eprintln!("tibetan-screen-ocr: cannot save settings: {e}");
+        }
+        s.clone()
+    };
+    // Clicking a check item flips it on its own; put it back in line with the settings.
+    if let Some(items) = app.try_state::<TrayItems>() {
+        items.sync(&snapshot);
+    }
+}
+
+fn notify(app: &AppHandle, body: String) {
+    let _ = app.notification().builder().title(t("notify.title")).body(body).show();
+}
 
 /// Called for the first launch's arguments and for every later launch forwarded by single-instance.
-pub fn handle_args(_app: &AppHandle, args: &[String]) {
+pub fn handle_args(app: &AppHandle, args: &[String]) {
     if args.iter().any(|a| a == "--capture") {
-        // Wired to the capture pipeline in Task 6.
-        eprintln!("--capture received");
+        eprintln!("tibetan-screen-ocr: --capture received");
+        start_capture(app);
+    }
+}
+
+/// Start a capture on a worker thread. One at a time: a request made while another runs is ignored.
+pub fn start_capture(app: &AppHandle) {
+    if app.state::<AppState>().capturing.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        capture_flow(&app);
+        app.state::<AppState>().capturing.store(false, Ordering::SeqCst);
+    });
+}
+
+fn capture_flow(app: &AppHandle) {
+    let model_dir = resolve_model_dir(&models_root());
+    if ModelFiles::from_dir(&model_dir).is_err() {
+        // The first-run window (Task 7) takes this over.
+        let folder = model_dir.display().to_string();
+        notify(app, t_with("notify.no_model", &[("folder", &folder)]));
+        return;
+    }
+    if !has_screen_recording() {
+        request_screen_recording();
+        notify(app, t("notify.grant_screen_recording"));
+        return;
+    }
+    let opts = {
+        let s = app.state::<AppState>();
+        let s = s.settings();
+        OutputOptions {
+            wylie: s.wylie,
+            join_lines: s.join_lines,
+        }
+    };
+    let supervisor = app.state::<Supervisor>();
+    let mut capture = capture_region;
+    let mut ocr = |png: &[u8]| {
+        supervisor
+            .ocr_png(png)
+            .map_err(|e| format!("{e} (server log: {})", log_path().display()))
+    };
+    let mut write_clipboard = |text: &str| app.clipboard().write_text(text).map_err(|e| e.to_string());
+    let outcome = run_capture(
+        Effects {
+            capture: &mut capture,
+            ocr: &mut ocr,
+            write_clipboard: &mut write_clipboard,
+        },
+        opts,
+    );
+    match outcome {
+        CaptureOutcome::Cancelled => {}
+        CaptureOutcome::NoText => notify(app, t("notify.no_text")),
+        CaptureOutcome::Copied { preview } => notify(app, t_with("notify.copied", &[("preview", &preview)])),
+        CaptureOutcome::Failed { message } => notify(app, t_with("notify.failed", &[("message", &message)])),
     }
 }
 
 /// A supervisor whose backend is the real engine on the active (or bundled/dev) model.
-fn new_supervisor(app: &AppHandle) -> Supervisor {
+fn new_supervisor(app: &AppHandle, idle: Option<Duration>) -> Supervisor {
     let factory = Box::new(|| {
         let server = locate_server()?;
         let model = ModelFiles::from_dir(&resolve_model_dir(&models_root()))?;
@@ -34,23 +150,47 @@ fn new_supervisor(app: &AppHandle) -> Supervisor {
     let handle = app.clone();
     Supervisor::new(
         factory,
-        Some(DEFAULT_IDLE),
+        idle,
         Arc::new(move |s: EngineState| tray::set_state(&handle, s)),
     )
 }
 
 pub fn run(args: Vec<String>) -> ExitCode {
     let first_args = args.clone();
+    let shortcuts = tauri_plugin_global_shortcut::Builder::new()
+        .with_handler(|app, _shortcut, event| {
+            // The handler fires on key down and key up.
+            if event.state() == ShortcutState::Pressed {
+                start_capture(app);
+            }
+        })
+        .build();
     let app = tauri::Builder::default()
+        // Registered first, as the plugin requires.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             handle_args(app, &argv);
         }))
+        .plugin(shortcuts)
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             app.set_activation_policy(ActivationPolicy::Accessory);
             let handle = app.handle().clone();
-            let supervisor = new_supervisor(&handle);
-            app.manage(supervisor);
-            tray::build(&handle)?;
+            let path = app.path().app_config_dir()?.join("settings.json");
+            let loaded = settings::load(&path);
+            app.manage(new_supervisor(&handle, idle_timeout(loaded.idle_minutes)));
+            tray::build(&handle, &loaded)?;
+            let shortcut = loaded.shortcut.clone();
+            // Managed before the shortcut is live, so a key press never finds the state missing.
+            app.manage(AppState {
+                settings: Mutex::new(loaded),
+                path,
+                capturing: AtomicBool::new(false),
+            });
+            if let Err(e) = handle.global_shortcut().register(shortcut.as_str()) {
+                eprintln!("tibetan-screen-ocr: shortcut {shortcut}: {e}");
+                notify(&handle, t_with("notify.shortcut_failed", &[("shortcut", &shortcut)]));
+            }
             handle_args(&handle, &first_args);
             Ok(())
         })
@@ -62,11 +202,46 @@ pub fn run(args: Vec<String>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    app.run(|_app, event| {
+    app.run(|app, event| match event {
         // The app lives in the tray: closing the last window must not end it.
-        if let RunEvent::ExitRequested { code: None, api, .. } = event {
-            api.prevent_exit();
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        // Whatever ends the app, no llama-server may outlive it.
+        RunEvent::Exit => {
+            if let Some(sup) = app.try_state::<Supervisor>() {
+                sup.stop();
+            }
         }
+        _ => {}
     });
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_switch_to_wylie_and_back_when_format_items_clicked() {
+        let mut s = Settings::default();
+        assert!(apply_choice(&mut s, id::FORMAT_WYLIE));
+        assert!(s.wylie);
+        assert!(!apply_choice(&mut s, id::FORMAT_WYLIE));
+        assert!(apply_choice(&mut s, id::FORMAT_UNICODE));
+        assert!(!s.wylie);
+    }
+
+    #[test]
+    fn should_toggle_join_lines_when_keep_lines_clicked() {
+        let mut s = Settings::default();
+        assert!(apply_choice(&mut s, id::KEEP_LINES));
+        assert!(s.join_lines);
+        assert!(apply_choice(&mut s, id::KEEP_LINES));
+        assert!(!s.join_lines);
+    }
+
+    #[test]
+    fn should_convert_minutes_to_a_duration_when_idle_is_set() {
+        assert_eq!(idle_timeout(Some(10)), Some(Duration::from_secs(600)));
+        assert_eq!(idle_timeout(None), None);
+    }
 }

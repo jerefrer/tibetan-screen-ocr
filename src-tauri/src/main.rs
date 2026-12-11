@@ -1,4 +1,6 @@
 mod app;
+mod capture;
+mod flow;
 mod locale;
 mod settings;
 mod tray;

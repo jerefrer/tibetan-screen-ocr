@@ -9,5 +9,12 @@
   "tray.open_logs": "Open log folder",
   "tray.about": "About Tibetan Screen OCR",
   "tray.quit": "Quit",
-  "about.title": "About Tibetan Screen OCR"
+  "about.title": "About Tibetan Screen OCR",
+  "notify.title": "Tibetan Screen OCR",
+  "notify.copied": "Copied: {preview}",
+  "notify.no_text": "No Tibetan text found in the selection.",
+  "notify.failed": "Capture failed: {message}",
+  "notify.no_model": "The OCR model is missing. Put its files in {folder}, then try again.",
+  "notify.grant_screen_recording": "Allow Screen Recording for Tibetan Screen OCR in System Settings > Privacy & Security, then try again.",
+  "notify.shortcut_failed": "The shortcut {shortcut} could not be registered. Another app may be using it."
 }

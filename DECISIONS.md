@@ -139,3 +139,12 @@
 **Why:** One file to edit for a hand-over; the supervisor is needed by the capture (Task 6) and settings (Task 7) work, and quitting must stop it so no `llama-server` outlives the app.
 **Trade-offs:** `npx tauri build` exits non-zero after bundling while `createUpdaterArtifacts` is true and no `TAURI_SIGNING_PRIVATE_KEY` is set (the signed `.app` is produced first); pass `--config '{"bundle":{"createUpdaterArtifacts":false}}'` until Task 8. `ps` RSS of the idle app is about 100 MB (release), mostly shared system-framework pages; `footprint` reports 24 MB.
 **Revisit if:** Windows or Linux builds start (icons and tray templates need other formats), or the 60 MB target is judged on RSS rather than physical footprint.
+
+---
+
+## 2026-12-11 — Capture flow: one capture at a time, model checked before Screen Recording, settings mirrored in the tray
+**Chosen:** `flow::run_capture` is pure (fakes for capture, OCR and clipboard); `app.rs` wires it on a worker thread. A capture requested while one runs is ignored silently (the shortcut is not queued). Order of checks: active model present, then Screen Recording (request plus a notification, then stop), then capture. The tray format items mirror `Settings` (unicode and Wylie mutually exclusive; "Keep line breaks" is `!join_lines`), every click is saved, and the check items are re-synced after each click because macOS flips a check item on its own. The engine is stopped on `RunEvent::Exit`, not only from the Quit item. `screencapture` writes to a `tempfile` path that is always deleted. Notifications come from the Rust side, so the plugins need no JS capability.
+**Alternatives:** Queueing captures; checking Screen Recording first; rebuilding the tray menu on each change.
+**Why:** A queued capture would open a second selector after the first finished, which surprises the user. A missing model makes the permission prompt pointless. Keeping item handles avoids rebuilding the menu while it closes.
+**Trade-offs:** With no model the app only notifies until the first-run window (Task 7) exists; a shortcut that cannot be registered is reported once at launch.
+**Revisit if:** Users double-press the shortcut expecting two captures, or the settings window (Task 7) changes the shortcut at runtime (then re-registration is needed).

@@ -31,7 +31,8 @@ impl Default for Settings {
     }
 }
 
-/// Idle timeout choices offered in the settings window.
+/// Idle timeout choices offered in the settings window (Task 7).
+#[allow(dead_code)]
 pub const IDLE_CHOICES: [Option<u32>; 5] = [Some(1), Some(5), Some(10), Some(30), None];
 
 /// Missing or corrupt file gives the defaults; a corrupt file is kept as `<name>.bad`.

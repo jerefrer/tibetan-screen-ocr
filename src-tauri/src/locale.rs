@@ -39,6 +39,13 @@ mod tests {
         "tray.about",
         "tray.quit",
         "about.title",
+        "notify.title",
+        "notify.copied",
+        "notify.no_text",
+        "notify.failed",
+        "notify.no_model",
+        "notify.grant_screen_recording",
+        "notify.shortcut_failed",
     ];
 
     #[test]

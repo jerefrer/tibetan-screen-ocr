@@ -1,13 +1,14 @@
 //! The menu bar icon and its menu.
 
 use ocr_core::cli::log_path;
-use ocr_core::supervisor::{EngineState, Supervisor};
+use ocr_core::supervisor::EngineState;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::locale::{t, t_with};
+use crate::settings::Settings;
 
 const TRAY_ID: &str = "main";
 
@@ -33,9 +34,38 @@ fn icon(state: EngineState) -> Image<'static> {
     Image::from_bytes(bytes).expect("tray icons are valid PNGs")
 }
 
-/// The tray menu. `update_version` adds the "install update" item once an update is ready.
+/// The check items, kept so the menu can mirror the settings after any change.
+#[derive(Clone)]
+pub struct TrayItems {
+    unicode: CheckMenuItem<tauri::Wry>,
+    wylie: CheckMenuItem<tauri::Wry>,
+    keep_lines: CheckMenuItem<tauri::Wry>,
+}
+
+impl TrayItems {
+    /// Format items are mutually exclusive; "keep line breaks" is the opposite of `join_lines`.
+    pub fn sync(&self, s: &Settings) {
+        let _ = self.unicode.set_checked(!s.wylie);
+        let _ = self.wylie.set_checked(s.wylie);
+        let _ = self.keep_lines.set_checked(!s.join_lines);
+    }
+}
+
+/// The tray menu, its check items mirroring `settings`. `update_version` adds the "install update"
+/// item once an update is ready.
 #[allow(dead_code)]
-pub fn build_menu(app: &AppHandle, update_version: Option<&str>) -> tauri::Result<Menu<tauri::Wry>> {
+pub fn build_menu(
+    app: &AppHandle,
+    settings: &Settings,
+    update_version: Option<&str>,
+) -> tauri::Result<(Menu<tauri::Wry>, TrayItems)> {
+    let check =
+        |id: &str, key: &str, checked: bool| CheckMenuItem::with_id(app, id, t(key), true, checked, None::<&str>);
+    let items = TrayItems {
+        unicode: check(id::FORMAT_UNICODE, "tray.format_unicode", !settings.wylie)?,
+        wylie: check(id::FORMAT_WYLIE, "tray.format_wylie", settings.wylie)?,
+        keep_lines: check(id::KEEP_LINES, "tray.keep_lines", !settings.join_lines)?,
+    };
     let mut menu = MenuBuilder::new(app)
         .item(&MenuItem::with_id(
             app,
@@ -45,30 +75,9 @@ pub fn build_menu(app: &AppHandle, update_version: Option<&str>) -> tauri::Resul
             None::<&str>,
         )?)
         .separator()
-        .item(&CheckMenuItem::with_id(
-            app,
-            id::FORMAT_UNICODE,
-            t("tray.format_unicode"),
-            true,
-            true,
-            None::<&str>,
-        )?)
-        .item(&CheckMenuItem::with_id(
-            app,
-            id::FORMAT_WYLIE,
-            t("tray.format_wylie"),
-            true,
-            false,
-            None::<&str>,
-        )?)
-        .item(&CheckMenuItem::with_id(
-            app,
-            id::KEEP_LINES,
-            t("tray.keep_lines"),
-            true,
-            true,
-            None::<&str>,
-        )?)
+        .item(&items.unicode)
+        .item(&items.wylie)
+        .item(&items.keep_lines)
         .separator()
         .item(&MenuItem::with_id(
             app,
@@ -88,23 +97,27 @@ pub fn build_menu(app: &AppHandle, update_version: Option<&str>) -> tauri::Resul
         let label = t_with("tray.install_update", &[("version", version)]);
         menu = menu.item(&MenuItem::with_id(app, id::INSTALL_UPDATE, label, true, None::<&str>)?);
     }
-    menu.item(&MenuItem::with_id(
-        app,
-        id::OPEN_LOGS,
-        t("tray.open_logs"),
-        true,
-        None::<&str>,
-    )?)
-    .item(&MenuItem::with_id(app, id::ABOUT, t("tray.about"), true, None::<&str>)?)
-    .item(&PredefinedMenuItem::separator(app)?)
-    .item(&MenuItem::with_id(app, id::QUIT, t("tray.quit"), true, Some("Cmd+Q"))?)
-    .build()
+    let menu = menu
+        .item(&MenuItem::with_id(
+            app,
+            id::OPEN_LOGS,
+            t("tray.open_logs"),
+            true,
+            None::<&str>,
+        )?)
+        .item(&MenuItem::with_id(app, id::ABOUT, t("tray.about"), true, None::<&str>)?)
+        .item(&PredefinedMenuItem::separator(app)?)
+        .item(&MenuItem::with_id(app, id::QUIT, t("tray.quit"), true, Some("Cmd+Q"))?)
+        .build()?;
+    Ok((menu, items))
 }
 
-pub fn build(app: &AppHandle) -> tauri::Result<()> {
+pub fn build(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
+    let (menu, items) = build_menu(app, settings, None)?;
+    app.manage(items);
     TrayIconBuilder::with_id(TRAY_ID)
         .icon_templated(icon(EngineState::Stopped))
-        .menu(&build_menu(app, None)?)
+        .menu(&menu)
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .build(app)?;
     Ok(())
@@ -119,20 +132,17 @@ pub fn set_state(app: &AppHandle, s: EngineState) {
 
 fn on_menu(app: &AppHandle, menu_id: &str) {
     match menu_id {
-        id::QUIT => {
-            // Stop the engine first so no llama-server outlives the app.
-            if let Some(sup) = app.try_state::<Supervisor>() {
-                sup.stop();
-            }
-            app.exit(0);
-        }
+        // The engine is stopped on `RunEvent::Exit`, which `exit` leads to.
+        id::QUIT => app.exit(0),
+        id::CAPTURE => crate::app::start_capture(app),
+        id::FORMAT_UNICODE | id::FORMAT_WYLIE | id::KEEP_LINES => crate::app::apply_menu_choice(app, menu_id),
         id::OPEN_LOGS => {
             if let Some(dir) = log_path().parent() {
                 let _ = std::process::Command::new("open").arg(dir).spawn();
             }
         }
         id::ABOUT => open_about(app),
-        // The other items are wired in Tasks 6 to 8.
+        // The other items are wired in Tasks 7 and 8.
         _ => {}
     }
 }
