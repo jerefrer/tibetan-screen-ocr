@@ -72,16 +72,37 @@ pub fn open(app: &AppHandle, which: Window) {
             Window::Settings => builder
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
                 .hidden_title(true)
-                .traffic_light_position(tauri::LogicalPosition::new(20.0, 22.0)),
+                .traffic_light_position(tauri::LogicalPosition::new(20.0, 27.0)),
             _ => builder,
         };
         let built = builder.build();
         match built {
             // A tray-only app is not frontmost by itself; without this the window opens behind others.
             Ok(w) => {
+                #[cfg(target_os = "macos")]
+                if matches!(which, Window::Settings) {
+                    hide_unused_window_buttons(&w);
+                }
                 let _ = w.set_focus();
             }
             Err(e) => eprintln!("tibetan-screen-ocr: cannot open the {} window: {e}", which.label()),
         }
     });
+}
+
+/// Hide the minimise and zoom buttons, which a fixed-size settings window greys out: System Settings
+/// shows only the close button that works.
+#[cfg(target_os = "macos")]
+fn hide_unused_window_buttons(w: &tauri::WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowButton};
+    let Ok(ptr) = w.ns_window() else {
+        return;
+    };
+    // SAFETY: `ns_window` is this window's live NSWindow, and `open` runs this on the main thread.
+    let window = unsafe { &*(ptr as *const NSWindow) };
+    for kind in [NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton] {
+        if let Some(button) = window.standardWindowButton(kind) {
+            button.setHidden(true);
+        }
+    }
 }

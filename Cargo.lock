@@ -4625,6 +4625,7 @@ dependencies = [
  "chrono",
  "core-graphics",
  "image",
+ "objc2-app-kit",
  "ocr-core",
  "serde",
  "serde_json",
