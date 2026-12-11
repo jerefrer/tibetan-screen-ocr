@@ -94,3 +94,12 @@
 **Why:** Found in the Phase 1 review: a 2560×1600 capture holding a small block of text was upscaled to 45 MP, then shrunk by llama.cpp to ~6 px lines. Below the limit nothing changes, so the bench and the 120-image parity test with `prep.py` still hold.
 **Trade-offs:** A whole dense page that is still above the limit after cropping is sent at scale 1 and shrunk by llama.cpp. UI chrome inside a capture enlarges the crop.
 **Revisit if:** Phase 2 adds strip splitting for whole-page captures.
+
+---
+
+## 2026-12-11 — Apple Silicon release pipeline moves into Phase 2
+**Chosen:** User decision: keep the roadmap order (the tray app is built before the packaging), and finish Phase 2 with the Apple Silicon release pipeline: CI build, Developer ID signing and notarisation, and the Tauri updater on GitHub Releases. Windows, Linux and Intel Mac builds stay in Phase 3; the model repository and testers stay in Phase 4.
+**Alternatives:** A walking skeleton first (a near-empty tray app shipped through the full pipeline before any feature); building all four targets at once.
+**Why:** Jérémy asked for signed, auto-updating builds; the updater needs the tray app to exist, and one target keeps the first pipeline small enough to debug.
+**Trade-offs:** Signing and notarisation problems (sidecar signing, entitlements, permissions across updates) surface at the end of Phase 2 rather than at its start.
+**Revisit if:** The pipeline work turns out to need changes in the app's structure.

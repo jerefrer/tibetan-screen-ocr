@@ -1,9 +1,10 @@
 # Phase 02 — Tray app on macOS
-Status: PENDING
+Status: ACTIVE
 
 ## Goal
-A signed macOS tray app: shortcut → native region selector → text on the clipboard with a notification,
-engine stopped after idle, settings and first-run model download.
+A signed and notarised macOS (Apple Silicon) tray app: shortcut → native region selector → text on the
+clipboard with a notification, engine stopped after idle, settings and first-run model download, built by
+CI into GitHub Releases and updated automatically.
 
 ## Tasks
 - [ ] Turn `src-tauri` into a Tauri 2 app (tray, single-instance, global shortcut, clipboard, notification plugins)
@@ -17,11 +18,17 @@ engine stopped after idle, settings and first-run model download.
 - [ ] Settings and first-run windows (minimal TS UI, strings in locale files)
 - [ ] Model manager: manifest with SHA-256, resumable download, atomic switch
 - [ ] One config file for app id, name, model manifest URL, update URL, signing (G8)
+- [ ] Portable `llama-server` build for aarch64-apple-darwin (no `-mcpu=native`)
+- [ ] CI release workflow for aarch64-apple-darwin: patched server, Tauri bundle, Developer ID signing and notarisation (secrets added by Jérémy)
+- [ ] Tauri updater wired to GitHub Releases (signing key pair, `latest.json`), with a manual "Check for updates" in the tray
 
 ## Acceptance Criteria
 - Resident app with the engine stopped stays under 60 MB
 - A capture of on-screen Tibetan lands on the clipboard in about 1 s once the engine is loaded
 - A cancelled selection, a capture without Tibetan, or an engine failure leaves the clipboard untouched
 - The engine process is gone after the idle timeout
+- A tagged release builds in CI into a signed, notarised .dmg that opens without a Gatekeeper warning
+- An installed build updates itself to the next tagged release, and keeps its Screen Recording permission
 
 ## Decisions Made This Phase
+- 2026-12-11 — User decision: keep the roadmap order (tray app before packaging), and bring the Apple Silicon release pipeline (CI, signing, notarisation, updater) into this phase instead of Phases 3–4. Windows, Linux and Intel Mac builds stay in Phase 3.
