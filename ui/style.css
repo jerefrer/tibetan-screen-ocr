@@ -1,61 +1,187 @@
+/* Shared by every window: a light macOS settings-pane look (System Settings style). Light theme only. */
 :root {
-  --bg: #ffffff;
-  --surface: #f5f5f7;
+  --bg: #f2f1ef;
+  --group: #fcfcfb;
+  --group-border: rgba(0, 0, 0, 0.08);
+  --hairline: rgba(0, 0, 0, 0.08);
   --text: #1d1d1f;
   --muted: #6e6e73;
-  --border: #d2d2d7;
-  --accent: #0a62d0;
-  --accent-text: #ffffff;
-  --ok: #1a7f37;
-  --error: #c62828;
+  --control: #ffffff;
+  --control-border: rgba(0, 0, 0, 0.16);
+  --control-pressed: #ebeae8;
+  --track-off: rgba(0, 0, 0, 0.13);
+  --knob: #ffffff;
+  /* The app icon's saffron and dark brown. Saffron is too light for text: links use --accent-text. */
+  --accent: #e79a35;
+  --accent-ink: #40180a;
+  --accent-text: #98510c;
+  --focus-ring: rgba(231, 154, 53, 0.45);
+  --ok: #1f7a3a;
+  --error: #b3261e;
   --font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  accent-color: var(--accent);
 }
 * { box-sizing: border-box; }
+html { background: var(--bg); }
 body {
   margin: 0;
-  padding: 20px 24px 24px;
+  padding: 18px 20px 20px;
   background: var(--bg);
   color: var(--text);
-  font: 13px/1.45 var(--font);
+  font: 13px/1.4 var(--font);
+  -webkit-font-smoothing: antialiased;
   -webkit-user-select: none;
   user-select: none;
+  cursor: default;
 }
-h1 { font-size: 18px; margin: 0 0 8px; }
-h2 { font-size: 13px; margin: 20px 0 6px; }
+h1 { font-size: 17px; font-weight: 600; margin: 2px 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 13px; font-weight: 600; margin: 18px 0 6px 2px; }
 p { margin: 0 0 8px; }
 .muted { color: var(--muted); }
 .ok { color: var(--ok); }
 .error { color: var(--error); }
-section { padding: 12px 14px; margin: 12px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
-section h2 { margin-top: 0; }
+[hidden] { display: none !important; }
+a { color: var(--accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* Grouped inset boxes. `section` is a group with free content (first run); `.group` holds rows. */
+section, .group, ul, details {
+  background: var(--group);
+  border: 1px solid var(--group-border);
+  border-radius: 10px;
+}
+section { padding: 12px 14px; margin: 12px 0; }
+section h2 { margin: 0 0 4px; }
+section p:last-of-type { margin-bottom: 0; }
+.group { margin: 0 0 16px; }
+.group-title { margin: 0 0 6px 2px; }
+
+/* One row per setting: text on the left, the control right-aligned, hairlines between rows. */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 12px;
+  padding: 8px 0;
+  min-height: 38px;
+}
+.row + .row { border-top: 1px solid var(--hairline); }
+.row-text { flex: 1 1 auto; min-width: 0; }
+.row-text > label, .row-text > span { display: block; }
+.help { display: block; margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.help.error { color: var(--error); }
+.help.ok { color: var(--ok); }
+.path { -webkit-user-select: text; user-select: text; overflow-wrap: anywhere; cursor: text; }
+.controls { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+
+/* Native pop-up buttons. Options stay short; max-width keeps a long one from widening the page. */
+select {
+  -webkit-appearance: auto;
+  appearance: auto;
+  font: inherit;
+  min-width: 0;
+  max-width: 220px;
+  flex: 0 0 auto;
+}
+
+/* The shortcut recorder. */
+input.keys {
+  flex: 0 0 auto;
+  width: 132px;
+  padding: 3px 8px;
+  font: inherit;
+  text-align: center;
+  color: var(--text);
+  background: var(--control);
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+}
+input.keys:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
+
+/* A switch built on a real checkbox, which stays focusable and keeps its id and `checked`. */
+.switch { position: relative; flex: 0 0 auto; display: inline-block; width: 32px; height: 18px; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: var(--track-off);
+  transition: background 0.15s;
+  pointer-events: none;
+}
+.switch span::before {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--knob);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  transition: transform 0.15s;
+}
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::before { transform: translateX(14px); }
+.switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--focus-ring); }
+.switch input:disabled + span { opacity: 0.45; }
+
 button {
   font: inherit;
-  padding: 5px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
+  padding: 3px 12px;
+  min-height: 24px;
   color: var(--text);
+  background: var(--control);
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+  white-space: nowrap;
 }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button:active:not(:disabled) { background: var(--control-pressed); }
+button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus-ring); }
+button.primary { background: var(--accent); border-color: rgba(64, 24, 10, 0.25); color: var(--accent-ink); font-weight: 500; }
+button.primary:active:not(:disabled) { background: #d98b26; }
 button:disabled { opacity: 0.5; }
-progress { width: 100%; height: 10px; margin: 8px 0 4px; }
-.row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
-.row label { flex: 0 0 150px; }
-.row select, .row input[type="text"] { flex: 1; font: inherit; padding: 4px 6px; }
-.check { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
 .buttons { display: flex; gap: 8px; margin-top: 10px; }
-[hidden] { display: none !important; }
+body > .buttons { justify-content: flex-end; }
+
+progress {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 8px 0 4px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--track-off);
+  overflow: hidden;
+}
+progress::-webkit-progress-bar { background: var(--track-off); border-radius: 3px; }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 3px; }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
+
+.status-line { min-height: 16px; margin: -6px 2px 0; font-size: 11px; }
+
+/* About: credits as rows, licences as disclosure rows. */
+ul { list-style: none; margin: 0 0 10px; padding: 0; }
+ul li { margin: 0 12px; padding: 8px 0; }
+ul li + li { border-top: 1px solid var(--hairline); }
+details { margin: 0 0 8px; padding: 8px 12px; }
+details summary { cursor: pointer; }
 pre.licence {
   max-height: 160px;
   overflow: auto;
-  margin: 6px 0 0;
+  margin: 8px 0 2px;
   padding: 8px;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--hairline);
   border-radius: 6px;
   font: 11px/1.35 ui-monospace, Menlo, monospace;
   white-space: pre-wrap;
   -webkit-user-select: text;
   user-select: text;
 }
-a { color: var(--accent); }

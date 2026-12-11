@@ -38,7 +38,8 @@ function show(s: Settings): void {
 function say(text: string, isError: boolean): void {
   const m = $("message");
   m.textContent = text;
-  m.className = isError ? "error" : "muted";
+  m.classList.toggle("error", isError);
+  m.classList.toggle("muted", !isError);
 }
 
 /// Send the new settings; on refusal put the window back on what the app really uses.
@@ -156,7 +157,7 @@ function showProgress(p: Progress): void {
   const busy = p.state === "running" || p.state === "verifying";
   bar.hidden = !busy;
   status.hidden = false;
-  status.className = p.state === "error" ? "error" : "muted";
+  status.classList.toggle("error", p.state === "error");
   if (p.total > 0) {
     bar.max = p.total;
     bar.value = p.downloaded;

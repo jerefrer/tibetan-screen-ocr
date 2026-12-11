@@ -36,10 +36,12 @@ impl Window {
         }
     }
 
+    /// Inner size in points. Settings and first run fit their content without scrolling at the default
+    /// text size (checked with a download in progress); about scrolls only with both licences open.
     fn size(self) -> (f64, f64) {
         match self {
-            Window::FirstRun => (520.0, 600.0),
-            Window::Settings => (480.0, 640.0),
+            Window::FirstRun => (520.0, 560.0),
+            Window::Settings => (520.0, 660.0),
             Window::About => (460.0, 600.0),
         }
     }
