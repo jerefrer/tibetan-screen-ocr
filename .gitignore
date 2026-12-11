@@ -14,3 +14,8 @@ spike/bdrc_app/
 spike/tessdata_best/
 spike/tessdata_bdrc/
 __pycache__/
+
+# Build outputs
+/build/
+/target/
+src-tauri/binaries/
