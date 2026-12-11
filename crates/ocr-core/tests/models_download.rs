@@ -46,12 +46,20 @@ fn serve(files: HashMap<String, Vec<u8>>) -> TestServer {
                     }
                 }
                 let text = String::from_utf8_lossy(&head).into_owned();
-                let path = text.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').to_string();
-                let range = text
-                    .lines()
-                    .find_map(|l| l.to_ascii_lowercase().strip_prefix("range: bytes=").map(|r| r.trim().to_string()));
+                let path = text
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or("/")
+                    .trim_start_matches('/')
+                    .to_string();
+                let range = text.lines().find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("range: bytes=")
+                        .map(|r| r.trim().to_string())
+                });
                 let Some(body) = files.get(&path) else {
-                    let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ =
+                        stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                     return;
                 };
                 let (mut drop_after, ignore_range) = {
@@ -75,7 +83,10 @@ fn serve(files: HashMap<String, Vec<u8>>) -> TestServer {
                 } else {
                     "200 OK\r\n".to_string()
                 };
-                let header = format!("HTTP/1.1 {status}Content-Length: {}\r\nConnection: close\r\n\r\n", part.len());
+                let header = format!(
+                    "HTTP/1.1 {status}Content-Length: {}\r\nConnection: close\r\n\r\n",
+                    part.len()
+                );
                 let _ = stream.write_all(header.as_bytes());
                 if path != "manifest.json" && drop_after.is_some() {
                     st.lock().unwrap().drop_after = None; // drop only once
@@ -100,7 +111,9 @@ fn sha(data: &[u8]) -> String {
 }
 
 fn bytes(len: usize, seed: u8) -> Vec<u8> {
-    (0..len).map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed)).collect()
+    (0..len)
+        .map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed))
+        .collect()
 }
 
 /// Two files (text model + mmproj) and their manifest, served at `/manifest.json`.
@@ -110,8 +123,16 @@ fn fixture(version: &str) -> (TestServer, Manifest, String) {
     let manifest = Manifest {
         version: version.into(),
         files: vec![
-            ManifestFile { name: "model-Q4.gguf".into(), size: text.len() as u64, sha256: sha(&text) },
-            ManifestFile { name: "model-mmproj.gguf".into(), size: mmproj.len() as u64, sha256: sha(&mmproj) },
+            ManifestFile {
+                name: "model-Q4.gguf".into(),
+                size: text.len() as u64,
+                sha256: sha(&text),
+            },
+            ManifestFile {
+                name: "model-mmproj.gguf".into(),
+                size: mmproj.len() as u64,
+                sha256: sha(&mmproj),
+            },
         ],
     };
     let mut files = HashMap::new();
@@ -185,7 +206,10 @@ fn should_restart_from_zero_when_server_ignores_range() {
 
     download(root.path(), &url, &m, &no_cancel(), &mut |_, _| {}).unwrap();
 
-    assert!(server.state.lock().unwrap().ranges[1].is_some(), "a range was requested");
+    assert!(
+        server.state.lock().unwrap().ranges[1].is_some(),
+        "a range was requested"
+    );
     let data = std::fs::read(root.path().join("v1/model-Q4.gguf")).unwrap();
     assert_eq!(sha(&data), m.files[0].sha256);
 }
@@ -217,8 +241,14 @@ fn should_keep_previous_model_when_hash_mismatches() {
 
     let result = download(root.path(), &url, &m, &no_cancel(), &mut |_, _| {});
 
-    assert!(matches!(&result, Err(ModelError::Hash { name }) if name == "model-mmproj.gguf"), "{result:?}");
-    assert_eq!(std::fs::read_to_string(root.path().join("active.json")).unwrap(), r#"{"version":"v1"}"#);
+    assert!(
+        matches!(&result, Err(ModelError::Hash { name }) if name == "model-mmproj.gguf"),
+        "{result:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("active.json")).unwrap(),
+        r#"{"version":"v1"}"#
+    );
     assert!(!root.path().join("v2").exists());
 }
 
@@ -235,7 +265,10 @@ fn should_switch_active_version_and_remove_old_one_when_activating() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("flat.gguf"), "x").unwrap();
     managed_version(root.path(), "v1");
-    let manifest = |v: &str| Manifest { version: v.into(), files: vec![] };
+    let manifest = |v: &str| Manifest {
+        version: v.into(),
+        files: vec![],
+    };
     activate(root.path(), &manifest("v1")).unwrap();
     assert_eq!(active_model(root.path()).unwrap().0, "v1");
     managed_version(root.path(), "v2");
@@ -255,14 +288,25 @@ fn should_resolve_flat_dir_when_no_active_version() {
     let root = tempfile::tempdir().unwrap();
     assert_eq!(resolve_model_dir(root.path()), root.path());
     managed_version(root.path(), "v1");
-    activate(root.path(), &Manifest { version: "v1".into(), files: vec![] }).unwrap();
+    activate(
+        root.path(),
+        &Manifest {
+            version: "v1".into(),
+            files: vec![],
+        },
+    )
+    .unwrap();
     assert_eq!(resolve_model_dir(root.path()), root.path().join("v1"));
 }
 
 fn manifest_with(version: &str, name: &str) -> Manifest {
     Manifest {
         version: version.into(),
-        files: vec![ManifestFile { name: name.into(), size: 1, sha256: "0".repeat(64) }],
+        files: vec![ManifestFile {
+            name: name.into(),
+            size: 1,
+            sha256: "0".repeat(64),
+        }],
     }
 }
 
@@ -274,19 +318,39 @@ fn should_reject_unsafe_names_and_versions_when_downloading_or_activating() {
     let cancel = no_cancel();
     for bad in ["../x", "a/b", ".hidden", "manifest.json"] {
         let by_name = manifest_with("v1", bad);
-        let r = download(&root, "http://127.0.0.1:1/manifest.json", &by_name, &cancel, &mut |_, _| {});
+        let r = download(
+            &root,
+            "http://127.0.0.1:1/manifest.json",
+            &by_name,
+            &cancel,
+            &mut |_, _| {},
+        );
         assert!(matches!(r, Err(ModelError::BadManifest(_))), "name {bad}: {r:?}");
         if bad != "manifest.json" {
             let by_version = manifest_with(bad, "a.gguf");
-            let r = download(&root, "http://127.0.0.1:1/manifest.json", &by_version, &cancel, &mut |_, _| {});
+            let r = download(
+                &root,
+                "http://127.0.0.1:1/manifest.json",
+                &by_version,
+                &cancel,
+                &mut |_, _| {},
+            );
             assert!(matches!(r, Err(ModelError::BadManifest(_))), "version {bad}: {r:?}");
             let r = activate(&root, &by_version);
             assert!(matches!(r, Err(ModelError::BadManifest(_))), "activate {bad}: {r:?}");
         }
     }
-    let outside: Vec<_> = std::fs::read_dir(outer.path()).unwrap().flatten().map(|e| e.file_name()).collect();
+    let outside: Vec<_> = std::fs::read_dir(outer.path())
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
     assert_eq!(outside, vec![std::ffi::OsString::from("models")]);
-    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0, "nothing written in root either");
+    assert_eq!(
+        std::fs::read_dir(&root).unwrap().count(),
+        0,
+        "nothing written in root either"
+    );
 }
 
 #[test]
@@ -294,7 +358,13 @@ fn should_reject_manifest_with_duplicate_file_names() {
     let root = tempfile::tempdir().unwrap();
     let mut m = manifest_with("v1", "a.gguf");
     m.files.push(m.files[0].clone());
-    let r = download(root.path(), "http://127.0.0.1:1/manifest.json", &m, &no_cancel(), &mut |_, _| {});
+    let r = download(
+        root.path(),
+        "http://127.0.0.1:1/manifest.json",
+        &m,
+        &no_cancel(),
+        &mut |_, _| {},
+    );
     assert!(matches!(r, Err(ModelError::BadManifest(_))), "{r:?}");
 }
 
@@ -308,7 +378,11 @@ fn should_keep_active_model_usable_when_redownloading_the_active_version() {
     download(root.path(), &url, &m, &no_cancel(), &mut |_, _| {}).unwrap();
 
     assert_eq!(active_model(root.path()).unwrap().0, "v1");
-    let names: Vec<_> = std::fs::read_dir(root.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let names: Vec<_> = std::fs::read_dir(root.path())
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     assert!(names.iter().all(|n| !n.starts_with(".old-")), "{names:?}");
 }
 

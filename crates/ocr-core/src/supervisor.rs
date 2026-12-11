@@ -228,9 +228,7 @@ impl Supervisor {
                 };
                 let idle = *shared.idle.lock().unwrap_or_else(|e| e.into_inner());
                 let stop = shared.stop_pending.swap(false, Ordering::SeqCst);
-                if inner.backend.is_some()
-                    && (stop || idle.is_some_and(|idle| inner.last_used.elapsed() >= idle))
-                {
+                if inner.backend.is_some() && (stop || idle.is_some_and(|idle| inner.last_used.elapsed() >= idle)) {
                     shared.drop_backend(&mut inner);
                 }
             }
@@ -450,7 +448,11 @@ mod tests {
         thread::sleep(Duration::from_millis(300));
         let started = std::time::Instant::now();
         sup.set_idle_timeout(Some(Duration::from_secs(5)));
-        assert!(started.elapsed() < Duration::from_millis(500), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() < Duration::from_millis(500),
+            "{:?}",
+            started.elapsed()
+        );
         t.join().unwrap();
     }
 

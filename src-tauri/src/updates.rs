@@ -40,7 +40,8 @@ fn should_schedule(settings: &Settings) -> bool {
 }
 
 fn automatic_checks_enabled(app: &AppHandle) -> bool {
-    app.try_state::<AppState>().is_some_and(|s| should_schedule(&s.settings()))
+    app.try_state::<AppState>()
+        .is_some_and(|s| should_schedule(&s.settings()))
 }
 
 /// Check 30 seconds after launch, then every 24 hours. The setting is read on each tick, so the
@@ -134,7 +135,10 @@ mod tests {
 
     #[test]
     fn should_skip_automatic_checks_when_disabled() {
-        let off = Settings { check_updates: false, ..Settings::default() };
+        let off = Settings {
+            check_updates: false,
+            ..Settings::default()
+        };
         assert!(!should_schedule(&off));
         assert!(should_schedule(&Settings::default()));
     }

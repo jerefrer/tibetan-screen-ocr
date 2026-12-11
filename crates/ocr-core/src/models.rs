@@ -55,7 +55,10 @@ struct Active {
 
 /// `<platform data dir>/tibetan-screen-ocr/models`.
 pub fn models_root() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join(APP_DIR).join("models")
+    dirs::data_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join(APP_DIR)
+        .join("models")
 }
 
 /// Download agent: honours the proxy environment, 30 s to connect, no global timeout (files are large).
@@ -160,7 +163,10 @@ pub fn download(
     for f in &m.files {
         fs::rename(staging.join(format!("{}.part", f.name)), staging.join(&f.name))?;
     }
-    fs::write(staging.join(MANIFEST_FILE), serde_json::to_vec_pretty(m).expect("manifest serializes"))?;
+    fs::write(
+        staging.join(MANIFEST_FILE),
+        serde_json::to_vec_pretty(m).expect("manifest serializes"),
+    )?;
 
     // Swap in without a window where the version is missing: park the old folder, move the new one in,
     // and put the old one back if that fails.
@@ -221,7 +227,9 @@ fn download_file(
                     .and_then(|v| v.trim().parse::<u64>().ok());
                 if start != Some(have) {
                     let _ = fs::remove_file(part);
-                    return Err(ModelError::Http(format!("{url}: unexpected Content-Range {start:?}, restarting")));
+                    return Err(ModelError::Http(format!(
+                        "{url}: unexpected Content-Range {start:?}, restarting"
+                    )));
                 }
                 OpenOptions::new().append(true).open(part)?
             }
@@ -262,7 +270,10 @@ fn download_file(
         }
         out.flush()?;
         if have < f.size {
-            return Err(ModelError::Http(format!("{url}: connection closed after {have} of {} bytes", f.size)));
+            return Err(ModelError::Http(format!(
+                "{url}: connection closed after {have} of {} bytes",
+                f.size
+            )));
         }
     } else {
         progress(have);
@@ -294,7 +305,10 @@ pub fn activate(root: &Path, m: &Manifest) -> Result<PathBuf, ModelError> {
         )));
     }
     let tmp = root.join(format!("{ACTIVE_FILE}.tmp"));
-    let json = serde_json::to_vec(&Active { version: m.version.clone() }).expect("active serializes");
+    let json = serde_json::to_vec(&Active {
+        version: m.version.clone(),
+    })
+    .expect("active serializes");
     fs::write(&tmp, json)?;
     fs::rename(&tmp, root.join(ACTIVE_FILE))?;
 
@@ -302,7 +316,9 @@ pub fn activate(root: &Path, m: &Manifest) -> Result<PathBuf, ModelError> {
         let path = entry.path();
         let is_old = path.is_dir()
             && path.join(MANIFEST_FILE).is_file()
-            && path.file_name().is_some_and(|n| *n != *m.version && !n.to_string_lossy().starts_with('.'));
+            && path
+                .file_name()
+                .is_some_and(|n| *n != *m.version && !n.to_string_lossy().starts_with('.'));
         if is_old {
             let _ = fs::remove_dir_all(&path);
         }
