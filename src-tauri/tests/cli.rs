@@ -176,3 +176,43 @@ fn should_stop_server_when_cli_is_terminated() {
         "server {server_pid} still running after the CLI was terminated"
     );
 }
+
+#[cfg(unix)]
+#[test]
+#[ignore]
+fn should_exit_server_when_parent_is_killed() {
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_tibetan-screen-ocr"))
+        .current_dir(root())
+        .args(["ocr", "--model", MODEL, "--mmproj", MMPROJ, PROSE])
+        .env_remove("TSO_MODEL_DIR")
+        .env_remove("TSO_LLAMA_SERVER")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let cli_pid = cli.id().to_string();
+    let mut server_pid = String::new();
+    let found = wait_for(std::time::Duration::from_secs(30), || {
+        let out = Command::new("pgrep")
+            .args(["-P", &cli_pid, "llama-server"])
+            .output()
+            .unwrap();
+        server_pid = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .next()
+            .unwrap_or("")
+            .to_owned();
+        !server_pid.is_empty()
+    });
+    assert!(found, "no llama-server child of CLI {cli_pid}");
+
+    // SIGKILL gives the CLI no chance to clean up: only the server's own watch can end it.
+    cli.kill().unwrap();
+    cli.wait().unwrap();
+
+    let stopped = wait_for(std::time::Duration::from_secs(5), || !process_alive(&server_pid));
+    if !stopped {
+        let _ = Command::new("kill").args(["-9", &server_pid]).status();
+    }
+    assert!(stopped, "server {server_pid} survived the death of its parent");
+}

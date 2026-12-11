@@ -2,7 +2,7 @@
 # Build the patched llama-server used as the OCR engine.
 #
 # Fetches llama.cpp at the pinned commit, applies the sequential image-position
-# patch, builds a self-contained llama-server and copies it to
+# and parent-watch patches, builds a self-contained llama-server and copies it to
 # src-tauri/binaries/llama-server-<target triple>, the sidecar name Tauri expects.
 #
 # Usage: scripts/build-llama-server.sh [target-triple]   (default: the Rust host triple)
@@ -11,7 +11,10 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 pin_dir="$root/third_party/llama.cpp"
 commit="$(tr -d '[:space:]' < "$pin_dir/llama.cpp-base-commit.txt")"
-patch="$pin_dir/llama.cpp-sequential-image-pos-and-converter.patch"
+patches=(
+  "$pin_dir/llama.cpp-sequential-image-pos-and-converter.patch"
+  "$pin_dir/llama.cpp-parent-watch.patch"
+)
 src="$root/build/llama.cpp"
 
 triple="${1:-$(rustc -vV | sed -n 's/^host: //p')}"
@@ -26,13 +29,19 @@ if [ ! -d "$src/.git" ]; then
   git -C "$src" init -q
   git -C "$src" fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$commit"
   git -C "$src" checkout -q FETCH_HEAD
-  git -C "$src" apply "$patch"
+  for patch in "${patches[@]}"; do git -C "$src" apply "$patch"; done
 else
   head="$(git -C "$src" rev-parse HEAD)"
-  if [ "$head" != "$commit" ] || ! git -C "$src" apply --reverse --check "$patch" 2>/dev/null; then
-    echo "error: $src is not the pinned commit with the patch applied; delete it and rerun" >&2
+  if [ "$head" != "$commit" ]; then
+    echo "error: $src is not the pinned commit; delete it and rerun" >&2
     exit 1
   fi
+  for patch in "${patches[@]}"; do
+    if ! git -C "$src" apply --reverse --check "$patch" 2>/dev/null; then
+      echo "error: $src does not have $(basename "$patch") applied; delete it and rerun" >&2
+      exit 1
+    fi
+  done
 fi
 
 cmake_args=(
@@ -42,9 +51,13 @@ cmake_args=(
   -DLLAMA_USE_PREBUILT_UI=OFF
   -DLLAMA_BUILD_TESTS=OFF
   -DLLAMA_BUILD_EXAMPLES=OFF
+  -DGGML_NATIVE=OFF
 )
 case "$triple" in
-  aarch64-apple-darwin) cmake_args+=(-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON) ;;
+  # armv8.2-a+dotprod+fp16 is the baseline of every Apple Silicon chip (M1 and later).
+  aarch64-apple-darwin)
+    cmake_args+=(-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON
+      -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16) ;;
   *) cmake_args+=(-DGGML_METAL=OFF) ;;
 esac
 
@@ -58,5 +71,18 @@ out_dir="$root/src-tauri/binaries"
 mkdir -p "$out_dir"
 built="$build/bin/llama-server$exe"
 [ -f "$built" ] || built="$build/bin/Release/llama-server$exe"
+
+# The binary ships inside the app: it may link only against system libraries.
+case "$triple" in
+  *apple-darwin)
+    stray="$(otool -L "$built" | tail -n +2 | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/Library/' || true)"
+    if [ -n "$stray" ]; then
+      echo "error: llama-server links against non-system libraries:" >&2
+      echo "$stray" >&2
+      exit 1
+    fi
+    ;;
+esac
+
 cp "$built" "$out_dir/llama-server-$triple$exe"
 echo "Built $out_dir/llama-server-$triple$exe"

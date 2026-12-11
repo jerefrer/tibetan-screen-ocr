@@ -204,6 +204,9 @@ pub fn server_command(cfg: &EngineConfig, port: u16, api_key: &str) -> Command {
     for key in inherited_llama_vars(std::env::vars_os().map(|(k, _)| k)) {
         cmd.env_remove(key);
     }
+    // The patched server polls this and exits when its parent is gone (see
+    // third_party/llama.cpp/llama.cpp-parent-watch.patch).
+    cmd.env("TSO_PARENT_PID", std::process::id().to_string());
     if let Some(app_dir) = cfg.log_path.parent() {
         cmd.env(if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" }, app_dir);
     }
@@ -587,6 +590,17 @@ mod tests {
         assert!(envs.contains(&(OsStr::new(config_var), Some(expected))), "{envs:?}");
         assert!(
             envs.contains(&(OsStr::new("MTMD_SEQUENTIAL_IMAGE_POS"), Some(OsStr::new("1")))),
+            "{envs:?}"
+        );
+    }
+
+    #[test]
+    fn should_pass_parent_pid_when_building_server_command() {
+        let cmd = server_command(&cfg(99), 8091, "k");
+        let envs: Vec<_> = cmd.get_envs().collect();
+        let pid = std::process::id().to_string();
+        assert!(
+            envs.contains(&(OsStr::new("TSO_PARENT_PID"), Some(OsStr::new(&pid)))),
             "{envs:?}"
         );
     }

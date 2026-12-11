@@ -103,3 +103,12 @@
 **Why:** Jérémy asked for signed, auto-updating builds; the updater needs the tray app to exist, and one target keeps the first pipeline small enough to debug.
 **Trade-offs:** Signing and notarisation problems (sidecar signing, entitlements, permissions across updates) surface at the end of Phase 2 rather than at its start.
 **Revisit if:** The pipeline work turns out to need changes in the app's structure.
+
+## 2026-12-11 — Portable server build and a parent-death watch as a second patch
+**Chosen:** Build the sidecar with `GGML_NATIVE=OFF` and, on Apple Silicon, `GGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16`; fail the build if `otool -L` shows a library outside `/usr/lib` and `/System/Library`. Add `third_party/llama.cpp/llama.cpp-parent-watch.patch`, which makes `tools/server/main.cpp` start a thread that polls `getppid()` once a second against `TSO_PARENT_PID` and calls `_exit(0)` on a mismatch; `server_command` sets that variable to the app's PID.
+**Alternatives:** `-mcpu=native` (default, ties the binary to the build machine's CPU); `PR_SET_PDEATHSIG` (Linux only, macOS has none); a pipe on the server's stdin that the server reads for EOF; killing the server only from the app's own exit hooks (does nothing after SIGKILL or a crash).
+**Why:** The binary ships to other Macs, so it must not use instructions that only the build machine has; the flags above are the baseline of every Apple Silicon chip. A crashed or force-quit app must not leave a server holding several GB of model memory. Polling needs no change to the server's own I/O. The patch is separate from the first one so each stays reviewable and a llama.cpp bump can rebase them independently. It touches `main.cpp` (the real `main`; `server.cpp` only holds `llama_server`).
+**Trade-offs:** Up to 1 s before an orphaned server exits. Windows gets no watch yet (a job object comes in Phase 3). A second patch to carry on every llama.cpp bump.
+**Revisit if:** Upstream adds a parent watch, or the Phase 3 targets need a different mechanism.
+
+---
