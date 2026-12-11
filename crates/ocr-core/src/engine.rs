@@ -131,13 +131,14 @@ pub fn locate_server_in(candidates: &[PathBuf]) -> Result<PathBuf, EngineError> 
         .ok_or_else(|| EngineError::ServerNotFound(candidates.to_vec()))
 }
 
-/// Where the server may be, in order of preference.
+/// Where the server may be, in order of preference; only `TSO_LLAMA_SERVER` when it is set.
 pub fn server_candidates() -> Vec<PathBuf> {
     let exe = std::env::consts::EXE_SUFFIX;
-    let mut candidates = Vec::new();
+    // An explicit choice is the only candidate, so a wrong path is reported instead of silently replaced.
     if let Some(p) = std::env::var_os("TSO_LLAMA_SERVER") {
-        candidates.push(PathBuf::from(p));
+        return vec![PathBuf::from(p)];
     }
+    let mut candidates = Vec::new();
     // Tauri bundles put sidecars next to the app executable, without the triple suffix.
     if let Some(dir) = std::env::current_exe()
         .ok()

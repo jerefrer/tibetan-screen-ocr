@@ -7,3 +7,7 @@ description = "Select a region of the screen, get the Tibetan text in it"
 
 [dependencies]
 ocr-core = { path = "../crates/ocr-core" }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"
