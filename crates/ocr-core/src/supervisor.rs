@@ -1,7 +1,7 @@
 //! Keeps the OCR engine alive between requests and stops it after a period of inactivity.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, TryLockError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -49,6 +49,34 @@ impl EngineState {
     }
 }
 
+/// A change in the engine's life, for the app's log.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EngineEvent {
+    /// The engine is up; `restart` when it replaced one that had exited.
+    Started {
+        load: Duration,
+        restart: bool,
+    },
+    StartFailed {
+        error: String,
+    },
+    Stopped {
+        reason: StopReason,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopReason {
+    /// The idle timeout elapsed.
+    Idle,
+    /// `stop` was called.
+    Requested,
+    /// The process ended by itself.
+    Exited,
+}
+
+pub type EventSink = Arc<dyn Fn(EngineEvent) + Send + Sync>;
+
 struct Inner {
     backend: Option<Box<dyn OcrBackend>>,
     last_used: Instant,
@@ -57,6 +85,7 @@ struct Inner {
 struct Shared {
     factory: BackendFactory,
     on_state: Arc<dyn Fn(EngineState) + Send + Sync>,
+    events: OnceLock<EventSink>,
     /// Held for a whole request: this is what serialises requests. `on_state` runs under it, so a callback
     /// may call `state`, `set_idle_timeout` and `stop` but must not call `ocr_png`.
     inner: Mutex<Inner>,
@@ -86,21 +115,35 @@ impl Shared {
         (self.on_state)(s);
     }
 
-    /// Drop the backend (stopping it) and report `Stopped`.
-    fn drop_backend(&self, inner: &mut Inner) {
-        inner.backend = None;
-        self.set_state(EngineState::Stopped);
+    fn emit(&self, event: EngineEvent) {
+        if let Some(sink) = self.events.get() {
+            sink(event);
+        }
     }
 
-    fn start_backend(&self, inner: &mut Inner) -> Result<(), EngineError> {
+    /// Drop the backend (stopping it) and report `Stopped`.
+    fn drop_backend(&self, inner: &mut Inner, reason: StopReason) {
+        inner.backend = None;
+        self.set_state(EngineState::Stopped);
+        self.emit(EngineEvent::Stopped { reason });
+    }
+
+    /// Start a backend; `restart` when it replaces one that exited.
+    fn start_backend(&self, inner: &mut Inner, restart: bool) -> Result<(), EngineError> {
         self.set_state(EngineState::Loading);
+        let started = Instant::now();
         match (self.factory)() {
             Ok(b) => {
                 inner.backend = Some(b);
+                self.emit(EngineEvent::Started {
+                    load: started.elapsed(),
+                    restart,
+                });
                 Ok(())
             }
             Err(e) => {
                 self.set_state(EngineState::Stopped);
+                self.emit(EngineEvent::StartFailed { error: e.to_string() });
                 Err(e)
             }
         }
@@ -127,6 +170,7 @@ impl Supervisor {
             shared: Arc::new(Shared {
                 factory,
                 on_state,
+                events: OnceLock::new(),
                 inner: Mutex::new(Inner {
                     backend: None,
                     last_used: Instant::now(),
@@ -138,6 +182,13 @@ impl Supervisor {
                 watcher_started: AtomicBool::new(false),
             }),
         }
+    }
+
+    /// Report lifecycle events to `sink`. Same rules as `on_state`: it runs under the request lock.
+    /// Only the first sink set is kept.
+    pub fn with_events(self, sink: EventSink) -> Supervisor {
+        let _ = self.shared.events.set(sink);
+        self
     }
 
     /// How often the idle watcher looks at the engine (default 1 s).
@@ -167,7 +218,7 @@ impl Supervisor {
         if let Ok(mut inner) = self.shared.inner.try_lock() {
             self.shared.stop_pending.store(false, Ordering::SeqCst);
             if inner.backend.is_some() {
-                self.shared.drop_backend(&mut inner);
+                self.shared.drop_backend(&mut inner, StopReason::Requested);
             }
         }
     }
@@ -179,27 +230,29 @@ impl Supervisor {
         let shared = &self.shared;
         let mut inner = lock(&shared.inner);
         shared.stop_pending.store(false, Ordering::SeqCst);
+        let mut exited = false;
         if let Some(b) = inner.backend.as_mut()
             && !b.is_running()
         {
-            shared.drop_backend(&mut inner);
+            shared.drop_backend(&mut inner, StopReason::Exited);
+            exited = true;
         }
         if inner.backend.is_none() {
-            shared.start_backend(&mut inner)?;
+            shared.start_backend(&mut inner, exited)?;
         }
         let mut result = shared.call(&mut inner, png);
         if result.is_err() && inner.backend.as_mut().is_some_and(|b| !b.is_running()) {
-            shared.drop_backend(&mut inner);
-            shared.start_backend(&mut inner)?;
+            shared.drop_backend(&mut inner, StopReason::Exited);
+            shared.start_backend(&mut inner, true)?;
             result = shared.call(&mut inner, png);
         }
         if inner.backend.as_mut().is_some_and(|b| !b.is_running()) {
-            shared.drop_backend(&mut inner);
+            shared.drop_backend(&mut inner, StopReason::Exited);
         } else {
             shared.set_state(EngineState::Ready);
             // After `Ready`, so a `stop` from the `Ready` callback or from another thread is not lost.
             if shared.stop_pending.swap(false, Ordering::SeqCst) {
-                shared.drop_backend(&mut inner);
+                shared.drop_backend(&mut inner, StopReason::Requested);
             }
         }
         inner.last_used = Instant::now();
@@ -228,8 +281,12 @@ impl Supervisor {
                 };
                 let idle = *shared.idle.lock().unwrap_or_else(|e| e.into_inner());
                 let stop = shared.stop_pending.swap(false, Ordering::SeqCst);
-                if inner.backend.is_some() && (stop || idle.is_some_and(|idle| inner.last_used.elapsed() >= idle)) {
-                    shared.drop_backend(&mut inner);
+                if inner.backend.is_some() {
+                    if stop {
+                        shared.drop_backend(&mut inner, StopReason::Requested);
+                    } else if idle.is_some_and(|idle| inner.last_used.elapsed() >= idle) {
+                        shared.drop_backend(&mut inner, StopReason::Idle);
+                    }
                 }
             }
         });
@@ -311,6 +368,130 @@ mod tests {
         let sup = Supervisor::new(factory, idle, Arc::new(move |s| seen.lock().unwrap().push(s)))
             .with_poll_interval(Duration::from_millis(20));
         (sup, stats, states)
+    }
+
+    /// Like `setup`, recording the lifecycle events too.
+    fn setup_with_events(idle: Option<Duration>) -> (Supervisor, Arc<Stats>, Arc<Mutex<Vec<EngineEvent>>>) {
+        let (sup, stats, _) = setup(idle);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let seen = events.clone();
+        let sup = sup.with_events(Arc::new(move |e| seen.lock().unwrap().push(e)));
+        (sup, stats, events)
+    }
+
+    /// The events with load times zeroed, so they compare.
+    fn kinds(events: &Mutex<Vec<EngineEvent>>) -> Vec<EngineEvent> {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|e| match e {
+                EngineEvent::Started { restart, .. } => EngineEvent::Started {
+                    load: Duration::ZERO,
+                    restart: *restart,
+                },
+                other => other.clone(),
+            })
+            .collect()
+    }
+
+    const STARTED: EngineEvent = EngineEvent::Started {
+        load: Duration::ZERO,
+        restart: false,
+    };
+    const RESTARTED: EngineEvent = EngineEvent::Started {
+        load: Duration::ZERO,
+        restart: true,
+    };
+
+    #[test]
+    fn should_report_started_then_idle_stop_when_engine_goes_idle() {
+        let (sup, _, events) = setup_with_events(Some(Duration::from_millis(100)));
+        sup.ocr_png(b"x").unwrap();
+        thread::sleep(Duration::from_millis(1000));
+        assert_eq!(
+            kinds(&events),
+            vec![
+                STARTED,
+                EngineEvent::Stopped {
+                    reason: StopReason::Idle
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn should_report_requested_stop_when_stop_is_called() {
+        let (sup, _, events) = setup_with_events(None);
+        sup.ocr_png(b"x").unwrap();
+        sup.stop();
+        sup.stop();
+        assert_eq!(
+            kinds(&events),
+            vec![
+                STARTED,
+                EngineEvent::Stopped {
+                    reason: StopReason::Requested
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn should_report_exit_and_restart_when_backend_died_between_requests() {
+        let (sup, stats, events) = setup_with_events(None);
+        sup.ocr_png(b"x").unwrap();
+        stats.kill_current.store(true, Ordering::SeqCst);
+        sup.ocr_png(b"x").unwrap();
+        assert_eq!(
+            kinds(&events),
+            vec![
+                STARTED,
+                EngineEvent::Stopped {
+                    reason: StopReason::Exited
+                },
+                RESTARTED
+            ]
+        );
+    }
+
+    #[test]
+    fn should_report_start_failure_when_factory_fails() {
+        let factory: BackendFactory = Box::new(|| Err(EngineError::Model("no model".into())));
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let seen = events.clone();
+        let sup = Supervisor::new(factory, None, Arc::new(|_| {}))
+            .with_events(Arc::new(move |e| seen.lock().unwrap().push(e)));
+        assert!(sup.ocr_png(b"x").is_err());
+        assert_eq!(
+            kinds(&events),
+            vec![EngineEvent::StartFailed {
+                error: "no model".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn should_measure_load_time_when_engine_starts() {
+        let stats = Arc::new(Stats::default());
+        let fs = stats.clone();
+        let factory: BackendFactory = Box::new(move || {
+            thread::sleep(Duration::from_millis(50));
+            Ok(Box::new(Fake {
+                stats: fs.clone(),
+                alive: true,
+            }))
+        });
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let seen = events.clone();
+        let sup = Supervisor::new(factory, None, Arc::new(|_| {}))
+            .with_events(Arc::new(move |e| seen.lock().unwrap().push(e)));
+        sup.ocr_png(b"x").unwrap();
+        let events = events.lock().unwrap();
+        assert!(
+            matches!(events[0], EngineEvent::Started { load, restart: false } if load >= Duration::from_millis(50)),
+            "{events:?}"
+        );
     }
 
     #[test]
