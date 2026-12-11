@@ -223,9 +223,24 @@ pub fn prepare(img: &DynamicImage) -> (RgbImage, PrepInfo) {
     )
 }
 
+/// The row of `[from, to)` with the fewest ink pixels; among equals, the one closest to the middle
+/// (the lower one when two are equally close).
+fn quietest_row(gray: &GrayImage, from: u32, to: u32) -> u32 {
+    let mid = (from + to) / 2;
+    (from..to)
+        .min_by_key(|&y| {
+            let ink = (0..gray.width())
+                .filter(|&x| gray.get_pixel(x, y)[0] < INK_BELOW)
+                .count();
+            (ink, y.abs_diff(mid), y)
+        })
+        .unwrap_or(mid)
+}
+
 /// Cut a page into half-open row ranges, contiguous and covering the whole image, so that each band
-/// stays within the encoder's pixel limit at `scale`. Cuts fall in the middle of the blank gap between
-/// two text lines. A single line taller than the limit stays alone in its band.
+/// stays within the encoder's pixel limit at `scale`. Cuts fall in the gap between two text lines, on
+/// its row with the least ink (the middle one on a tie), so sparse marks below the ink threshold are
+/// not clipped. A single line taller than the limit stays alone in its band.
 pub fn split_bands(gray: &GrayImage, scale: f64) -> Vec<(u32, u32)> {
     let height = gray.height();
     let runs = row_runs(gray);
@@ -235,7 +250,7 @@ pub fn split_bands(gray: &GrayImage, scale: f64) -> Vec<(u32, u32)> {
     // `ends[i]`: where the band would stop if line `i` is its last one.
     let ends: Vec<u32> = (0..runs.len())
         .map(|i| match runs.get(i + 1) {
-            Some(next) => (runs[i].1 + next.0) / 2,
+            Some(next) => quietest_row(gray, runs[i].1, next.0),
             None => height,
         })
         .collect();
@@ -548,6 +563,32 @@ mod tests {
             );
             assert_eq!(info.bands, bands.len());
         }
+    }
+
+    #[test]
+    fn should_cut_at_row_with_least_ink_when_gap_holds_sparse_marks() {
+        // Sixty lines; a few dark pixels (below the 1% row threshold) sit on the middle row of every gap.
+        let mut g = page_of_sixty_lines();
+        for i in 0..59u32 {
+            let mid = (30 + 50 * i + 10 + 50 * (i + 1)) / 2;
+            for x in 100..104 {
+                g.put_pixel(x, mid, Luma([0]));
+            }
+        }
+        let bands = split_bands(&g, 2.0);
+        assert!(bands.len() > 1);
+        for pair in bands.windows(2) {
+            let cut = pair[1].0;
+            let ink = |y: u32| (0..g.width()).filter(|&x| g.get_pixel(x, y)[0] < INK_BELOW).count();
+            assert_eq!(ink(cut), 0, "cut row {cut} holds ink");
+            assert_eq!(ink(cut - 1), 0, "row above cut {cut} holds ink");
+        }
+    }
+
+    #[test]
+    fn should_pick_closest_to_middle_when_several_rows_are_equally_quiet() {
+        let g = gray_with_bands(100, 100, &[]);
+        assert_eq!(quietest_row(&g, 30, 60), 45);
     }
 
     #[test]
