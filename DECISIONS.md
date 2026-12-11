@@ -85,3 +85,12 @@
 **Why:** Measured on M1 Max with the Rust preprocessing and the built server: Metal 3.92% mean (spike 3.93%), 0.67 s per image; CPU only (`TSO_GPU_LAYERS=0`) 3.67%, 3.39 s per image. Every category is equal to or better than the spike on both. CPU and Metal differ slightly in text (umed 5.5% vs 6.4%), so the CPU gate in CI is meaningful but not bit-identical to Metal.
 **Trade-offs:** A 1-point margin per category lets small regressions through.
 **Revisit if:** A regression slips through the margin, or Vulkan builds are added.
+
+---
+
+## 2026-12-11 — Preprocessing crops and caps captures beyond the vision encoder's limit
+**Chosen:** When the upscaled capture would exceed the vision encoder's `image_max_pixels` (1,003,520), crop it to its ink (16 px margin), re-measure, and cap the upscale so the result stays under the limit. Translucent pixels are composited onto a background that contrasts with the ink.
+**Alternatives:** Keep `prep.py` exactly (llama.cpp then shrinks large images, undoing the upscale); split tall content into strips (one request each).
+**Why:** Found in the Phase 1 review: a 2560×1600 capture holding a small block of text was upscaled to 45 MP, then shrunk by llama.cpp to ~6 px lines. Below the limit nothing changes, so the bench and the 120-image parity test with `prep.py` still hold.
+**Trade-offs:** A whole dense page that is still above the limit after cropping is sent at scale 1 and shrunk by llama.cpp. UI chrome inside a capture enlarges the crop.
+**Revisit if:** Phase 2 adds strip splitting for whole-page captures.
