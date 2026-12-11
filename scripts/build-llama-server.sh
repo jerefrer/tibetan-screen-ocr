@@ -5,6 +5,10 @@
 # and parent-watch patches, builds a self-contained llama-server and copies it to
 # src-tauri/binaries/llama-server-<target triple>, the sidecar name Tauri expects.
 #
+# On macOS the binary targets the app's minimum macOS (`minimumSystemVersion` in tauri.conf.json);
+# otherwise CMake targets the build machine's version and the server will not start on older ones.
+# `universal-apple-darwin` builds both Mac triples and joins them with lipo, for a universal app.
+#
 # Usage: scripts/build-llama-server.sh [target-triple]   (default: the Rust host triple)
 set -euo pipefail
 
@@ -21,6 +25,16 @@ triple="${1:-$(rustc -vV | sed -n 's/^host: //p')}"
 if [ -z "$triple" ]; then
   echo "error: could not determine the target triple (is rustc installed?)" >&2
   exit 1
+fi
+
+out_dir="$root/src-tauri/binaries"
+if [ "$triple" = universal-apple-darwin ]; then
+  "$0" aarch64-apple-darwin
+  "$0" x86_64-apple-darwin
+  lipo -create -output "$out_dir/llama-server-universal-apple-darwin" \
+    "$out_dir/llama-server-aarch64-apple-darwin" "$out_dir/llama-server-x86_64-apple-darwin"
+  echo "Built $out_dir/llama-server-universal-apple-darwin ($(lipo -archs "$out_dir/llama-server-universal-apple-darwin"))"
+  exit 0
 fi
 
 if [ ! -d "$src/.git" ]; then
@@ -54,10 +68,25 @@ cmake_args=(
   -DGGML_NATIVE=OFF
 )
 case "$triple" in
+  *apple-darwin)
+    min_macos="$(sed -n 's/.*"minimumSystemVersion": *"\([0-9.]*\)".*/\1/p' "$root/src-tauri/tauri.conf.json")"
+    if [ -z "$min_macos" ]; then
+      echo "error: no minimumSystemVersion in src-tauri/tauri.conf.json" >&2
+      exit 1
+    fi
+    cmake_args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET="$min_macos") ;;
+esac
+case "$triple" in
   # armv8.2-a+dotprod+fp16 is the baseline of every Apple Silicon chip (M1 and later).
   aarch64-apple-darwin)
-    cmake_args+=(-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON
+    cmake_args+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON
       -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16) ;;
+  # Intel Macs run on the CPU: llama.cpp's Metal backend is built for Apple GPUs. SSE4.2, AVX, AVX2,
+  # FMA, F16C and BMI2 are in every Intel Mac from 2013 on (Haswell), the oldest generation that can
+  # run the app; they are set explicitly because a build on an Apple Silicon machine is a cross build.
+  x86_64-apple-darwin)
+    cmake_args+=(-DCMAKE_OSX_ARCHITECTURES=x86_64 -DGGML_METAL=OFF -DGGML_SSE42=ON -DGGML_AVX=ON
+      -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON) ;;
   *) cmake_args+=(-DGGML_METAL=OFF) ;;
 esac
 
@@ -67,7 +96,6 @@ cmake --build "$build" --config Release --target llama-server -j
 
 exe=""
 case "$triple" in *windows*) exe=".exe" ;; esac
-out_dir="$root/src-tauri/binaries"
 mkdir -p "$out_dir"
 built="$build/bin/llama-server$exe"
 [ -f "$built" ] || built="$build/bin/Release/llama-server$exe"

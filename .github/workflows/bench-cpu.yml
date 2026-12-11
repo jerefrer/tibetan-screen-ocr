@@ -1,0 +1,68 @@
+name: CPU bench
+
+# The OCR quality gate and its speed with the engine on the CPU, on machines the developers do not have:
+# Intel Macs for now, Windows and Linux next. Run by hand from the Actions tab (or `gh workflow run`).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            triple: x86_64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Not the release's cache: this server is built natively on the bench machine.
+      - name: Cache the llama.cpp build
+        uses: actions/cache@v4
+        with:
+          path: build/llama.cpp
+          key: llama-cpp-bench-${{ matrix.triple }}-${{ hashFiles('third_party/llama.cpp/*', 'scripts/build-llama-server.sh') }}
+
+      - name: Build the patched llama-server
+        run: scripts/build-llama-server.sh "${{ matrix.triple }}"
+
+      # The model repository is private until phase 4. The files are not cached on purpose: a pull request
+      # from a fork can read the caches of this repository.
+      - name: Download and verify the model
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          REPO: https://huggingface.co/frerejeremy/tibetan-ocr-GGUF/resolve/main
+        run: |
+          set -euo pipefail
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::the HF_TOKEN secret is not set"
+            exit 1
+          fi
+          mkdir -p spike/gguf
+          fetch() { curl -fsSL --retry 3 -H "Authorization: Bearer $HF_TOKEN" -o "$2" "$REPO/$1"; }
+          fetch manifest.json "$RUNNER_TEMP/manifest.json"
+          python3 - "$RUNNER_TEMP/manifest.json" > "$RUNNER_TEMP/files.txt" <<'PY'
+          import json, sys
+          for f in json.load(open(sys.argv[1]))["files"]:
+              print(f["sha256"], f["name"])
+          PY
+          while read -r _ name; do fetch "$name" "spike/gguf/$name"; done < "$RUNNER_TEMP/files.txt"
+          (cd spike/gguf && shasum -a 256 -c "$RUNNER_TEMP/files.txt")
+
+      - name: Run the bench on the CPU
+        env:
+          TSO_GPU_LAYERS: "0"
+        run: |
+          set -o pipefail
+          echo "### ${{ matrix.runner }} (${{ matrix.triple }}), CPU only" >> "$GITHUB_STEP_SUMMARY"
+          sysctl -n machdep.cpu.brand_string hw.ncpu 2>/dev/null | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+          bench/run.sh | tee "$RUNNER_TEMP/score.txt"
+          sed 's/^/    /' "$RUNNER_TEMP/score.txt" >> "$GITHUB_STEP_SUMMARY"

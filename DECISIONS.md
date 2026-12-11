@@ -256,3 +256,12 @@
 **Revisit if:** The footprint at rest grows past 60 MB.
 
 ---
+
+## 2026-12-11 — Intel Macs through one universal app
+**Chosen:** User decision to support Intel Macs, with these calls of mine: a single universal app (`--target universal-apple-darwin`), so one `.dmg` and one update feed serve every Mac; on Intel the engine runs on the CPU, built with SSE4.2, AVX, AVX2, FMA, F16C and BMI2 (every Intel Mac from 2013, Haswell, on); the x86_64 server is cross-built on the Apple Silicon runner. Every slice of `llama-server` now targets the app's `minimumSystemVersion`, read from `tauri.conf.json`, and the release checks it.
+**Alternatives:** Dropping Intel (the last Intel Macs date from 2020 and Apple is ending their macOS updates); a separate Intel `.dmg` and updater entry; llama.cpp's Metal backend on Intel GPUs (built for Apple GPUs, poor or unsupported on Intel and AMD ones); an AVX-only build for 2012 Macs (slower for everyone, and those Macs cannot run the app's macOS anyway).
+**Why:** Jérémy expects many users to keep old iMacs and MacBooks. A universal app costs a `.dmg` about twice as large (about 28 MB) and nothing in the code. While adding it, the shipped `llama-server` turned out to declare macOS 26 as its minimum (CMake's default is the build machine's version): it would not have started below macOS 26.
+**Trade-offs:** Capture on Intel is CPU-bound: 3.4 s on an M1 Max CPU, likely 5–10 s on a typical Intel MacBook (to be measured). A larger download for Apple Silicon users. The cross-built x86_64 server can only be run in CI through Rosetta, so the real test is on an Intel Mac.
+**Revisit if:** Intel users report captures too slow to be useful, or a release drops macOS versions that Intel Macs run.
+
+---

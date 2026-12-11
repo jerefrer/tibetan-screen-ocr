@@ -1,5 +1,5 @@
 # Phase 03 — Windows and Linux
-Status: PENDING
+Status: ACTIVE
 
 ## Goal
 The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, built in CI for every target.
@@ -12,7 +12,10 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - [ ] CI: bench gate on CPU
 - [ ] Portable server builds for the remaining triples: `GGML_NATIVE=OFF` with an explicit CPU baseline per triple; real cross-compilation for `x86_64-apple-darwin`
 - [ ] Linux: pass the server's API key outside the command line (visible in `/proc`)
-- [ ] Intel Mac bundle signed and notarised with the Phase 2 secrets
+- [ ] Intel Macs: one universal app (`universal-apple-darwin`, both slices of the app and of `llama-server`), CPU-only engine with an AVX2 baseline (Macs from 2013), signed and notarised with the Phase 2 secrets; `latest.json` serves `darwin-x86_64` too
+- [ ] Measure capture speed on Jérémy's 2019 Intel MacBook, then decide how a slow capture shows progress (the blinking icon alone may not be enough at 5–10 s)
+- [ ] Decide the minimum macOS: 12 today (no recorded reason); 11 would add the 2013–2014 iMacs and MacBooks if the UI runs in their WebKit
+- [x] Every `llama-server` slice targets the app's minimum macOS (0.3.0's declared macOS 26: it would not start on macOS 12–15)
 - [ ] Settings window skins over the shared markup: Windows 11 Fluent (navigation on the left, one card per setting) and GNOME/Adwaita on Linux (view switcher in the header bar, boxed lists), per the canvas https://claude.ai/artifact/1mhV2nZEQV9xjS2U9HoAeJ (artboards C and E)
 - [ ] Feedback sounds off macOS: a player instead of `afplay`, the OS sound list (Windows Media sounds, freedesktop sound theme) instead of `/System/Library/Sounds`, and a duration check for custom sounds instead of `afinfo`
 
@@ -22,3 +25,4 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - Capture → clipboard works on Windows 11, GNOME Wayland, KDE Wayland and an X11 session
 
 ## Decisions Made This Phase
+- 2026-12-11 — User decision: Intel Macs stay in this phase (many likely users keep an old iMac or MacBook); tested on Jérémy's 2019 Intel MacBook. Order: Intel Mac first (tester at hand, mostly build work), then Windows, then Linux.
