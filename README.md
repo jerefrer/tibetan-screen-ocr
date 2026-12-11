@@ -1,0 +1,53 @@
+# Tibetan Screen OCR
+
+Select a region of the screen, get the Tibetan text in it, offline. This repository is the beta: today it
+ships the OCR engine and a command line that reads image files; the tray app follows (see
+`docs/superpowers/specs/2026-12-11-screen-ocr-tool-design.md`).
+
+It is an unofficial tool. It runs the [Yigdzin OCR model by BDRC](https://huggingface.co/BDRC/tibetan-ocr)
+(Apache-2.0), converted to GGUF, in [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with a small
+patch for the model's image-token positions (`third_party/llama.cpp/`).
+
+## Building
+
+Needs Rust 1.88+, CMake and a C++ compiler (Xcode command line tools on macOS).
+
+```sh
+scripts/build-llama-server.sh      # patched llama-server -> src-tauri/binaries/llama-server-<triple>
+cargo build --release              # -> target/release/tibetan-screen-ocr
+```
+
+The model files are not in git. Until the model repository is published, convert them as described in
+`spike/README.md` (text model Q4_K_M + vision encoder f16).
+
+## Command line
+
+```sh
+tibetan-screen-ocr ocr [--wylie] [--join-lines] [--format text|json] \
+    [--model-dir DIR | --model FILE --mmproj FILE] <image>...
+```
+
+- Prints the text of each image, in order, separated by a blank line. Images are inverted if dark and
+  upscaled before OCR, as the model needs.
+- `--wylie`: Extended Wylie instead of Tibetan Unicode. `--join-lines`: one line per image.
+- `--format json`: one JSON report with each file's text, error, timing and preprocessing (used by the bench).
+- The model folder must hold exactly one text model and one `*mmproj*` vision encoder `.gguf` file.
+  Default: the platform data folder (`~/Library/Application Support/tibetan-screen-ocr/models` on macOS).
+- The OCR server starts for the run and stops at the end. It listens on 127.0.0.1 only, with a random API
+  key. Its log is in the platform cache folder (`~/Library/Caches/tibetan-screen-ocr/llama-server.log`).
+
+| Environment variable | Effect |
+|---|---|
+| `TSO_MODEL_DIR` | Model folder (same as `--model-dir`) |
+| `TSO_LLAMA_SERVER` | Path of the `llama-server` binary; when set, no other location is tried |
+| `TSO_GPU_LAYERS` | Layers on the GPU (default: all on Apple Silicon, none elsewhere; `0` forces CPU) |
+
+Exit codes: `0` every image was read (an image without Tibetan text prints nothing and a note on stderr),
+`1` an image could not be read or the engine failed, `2` wrong arguments.
+
+## Tests
+
+```sh
+cargo test                                                     # unit and reference tests
+cargo test -- --ignored --test-threads=1                       # live tests: built server + spike/gguf model files
+```

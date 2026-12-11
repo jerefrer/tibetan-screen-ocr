@@ -42,3 +42,37 @@
 **Why:** Raw captures average 25% CER: small images return "empty page" or loop, dark mode reads as empty, single lines are duplicated. Preprocessed, 3.9%. Line-height-based scaling leaves Retina captures untouched.
 **Trade-offs:** The line-height estimate is a simple ink profile; dbu med flourishes merge lines (harmless, scale stays 1). Two single lines in 26 are still duplicated.
 **Revisit if:** A capture class fails that this rule does not cover.
+
+## 2026-12-11 — Code layout: one core library, `src-tauri` a plain binary for now
+**Chosen:** A Cargo workspace with `crates/ocr-core` (preprocessing, engine, output, CLI) and `src-tauri/` (package `tibetan-screen-ocr`), a plain binary calling `ocr_core::cli::run` until Phase 2 turns it into the Tauri app.
+**Alternatives:** Scaffold Tauri now; one single crate.
+**Why:** Phase 1 needs no window or tray; keeping the logic in a library lets the CLI, the tests and the future app share it, and `src-tauri/binaries/` is already where Tauri looks for the sidecar.
+**Trade-offs:** Phase 2 adds Tauri to a crate that already has a `main`.
+**Revisit if:** The core needs to be published as a library on its own.
+
+---
+
+## 2026-12-11 — Wylie through the `ewts` Rust crate
+**Chosen:** `ewts` 1.1 (MIT OR Apache-2.0), called from the Rust core.
+**Alternatives:** `jsewts` in the web UI layer (the spec's other option); a hand-written port.
+**Why:** It converts both ways, follows the THL EWTS rules with a test per rule, and keeps the CLI free of a JavaScript runtime.
+**Trade-offs:** Its output style (e.g. a tsheg at the end of a line becomes a trailing space) is the crate's, not ours.
+**Revisit if:** Users report Wylie conventions that differ from what BDRC tools produce.
+
+---
+
+## 2026-12-11 — Engine context size kept at 8192
+**Chosen:** `-c 8192`, also the DRY penalty window.
+**Alternatives:** 4096 (the spec guessed it is enough).
+**Why:** 8192 is what the spike measured; a 2560×1600 capture works with it (live test). Changing it would need a bench run for a small memory gain.
+**Trade-offs:** A slightly larger KV cache while the engine is loaded.
+**Revisit if:** Memory while loaded matters on small machines.
+
+---
+
+## 2026-12-11 — CLI: "no text found" is not a failure; `TSO_LLAMA_SERVER` is exclusive
+**Chosen:** An image without Tibetan text prints no block and a note on stderr, with exit code 0; only unreadable images and engine errors exit 1. When `TSO_LLAMA_SERVER` is set, it is the only server location tried.
+**Alternatives:** Exit 1 for blank images; fall back to the bundled server when the variable points nowhere.
+**Why:** For scripts, a blank region is a result, not an error. An explicit server path that silently falls back would hide a mistake.
+**Trade-offs:** A script must read stderr to know an image was blank.
+**Revisit if:** Script users ask for a distinct exit code for "no text".
