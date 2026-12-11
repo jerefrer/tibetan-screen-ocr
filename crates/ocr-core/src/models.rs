@@ -61,10 +61,16 @@ pub fn models_root() -> PathBuf {
         .join("models")
 }
 
-/// Download agent: honours the proxy environment, 30 s to connect, no global timeout (files are large).
-fn agent() -> Agent {
+/// How long a socket may stay silent (connect, response head, each body read) before the call fails.
+const STALL_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Download agent: honours the proxy environment, `stall` for connect / response / each read, no global
+/// timeout (files are large). A half-open socket therefore ends in an error instead of blocking forever.
+fn agent(stall: Duration) -> Agent {
     Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_connect(Some(stall))
+        .timeout_recv_response(Some(stall))
+        .timeout_per_read(Some(stall))
         .http_status_as_error(false)
         .build()
         .into()
@@ -99,7 +105,7 @@ fn validate(m: &Manifest) -> Result<(), ModelError> {
 }
 
 pub fn fetch_manifest(url: &str) -> Result<Manifest, ModelError> {
-    let mut resp = agent().get(url).call().map_err(http_err)?;
+    let mut resp = agent(STALL_TIMEOUT).get(url).call().map_err(http_err)?;
     if !resp.status().is_success() {
         return Err(ModelError::Http(format!("{url}: HTTP {}", resp.status())));
     }
@@ -146,12 +152,25 @@ pub fn download(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(), ModelError> {
+    download_with_stall_timeout(root, manifest_url, m, cancel, progress, STALL_TIMEOUT)
+}
+
+/// [`download`] with a custom stall timeout (tests use a short one).
+#[doc(hidden)]
+pub fn download_with_stall_timeout(
+    root: &Path,
+    manifest_url: &str,
+    m: &Manifest,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u64, u64),
+    stall: Duration,
+) -> Result<(), ModelError> {
     validate(m)?;
     let staging = root.join(format!(".staging-{}", m.version));
     fs::create_dir_all(&staging)?;
     let total: u64 = m.files.iter().map(|f| f.size).sum();
     let mut done_before = 0u64;
-    let agent = agent();
+    let agent = agent(stall);
     for f in &m.files {
         let part = staging.join(format!("{}.part", f.name));
         download_file(&agent, &file_url(manifest_url, &f.name), f, &part, cancel, &mut |n| {

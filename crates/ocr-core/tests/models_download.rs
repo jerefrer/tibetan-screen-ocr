@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ocr_core::models::{
-    Manifest, ManifestFile, ModelError, activate, active_model, download, fetch_manifest, resolve_model_dir,
+    Manifest, ManifestFile, ModelError, activate, active_model, download, download_with_stall_timeout, fetch_manifest,
+    resolve_model_dir,
 };
 use sha2::{Digest, Sha256};
 
@@ -16,6 +17,8 @@ use sha2::{Digest, Sha256};
 struct State {
     /// Drop the connection after this many body bytes, once (consumed by the first file request).
     drop_after: Option<usize>,
+    /// Like `drop_after` but the socket is held open without sending anything (half-open connection).
+    stall_after: Option<usize>,
     ignore_range: bool,
     /// `Range` header of every file request, in order.
     ranges: Vec<Option<String>>,
@@ -62,12 +65,13 @@ fn serve(files: HashMap<String, Vec<u8>>) -> TestServer {
                         stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                     return;
                 };
-                let (mut drop_after, ignore_range) = {
+                let (mut drop_after, ignore_range, stall_after) = {
                     let mut s = st.lock().unwrap();
                     if path != "manifest.json" {
                         s.ranges.push(range.clone());
                     }
-                    (s.drop_after, s.ignore_range)
+                    let stall = if path != "manifest.json" { s.stall_after.take() } else { None };
+                    (s.drop_after, s.ignore_range, stall)
                 };
                 let start = match (&range, ignore_range) {
                     (Some(r), false) => r.trim_end_matches('-').parse::<usize>().unwrap_or(0),
@@ -93,8 +97,16 @@ fn serve(files: HashMap<String, Vec<u8>>) -> TestServer {
                 } else {
                     drop_after = None;
                 }
-                let send = drop_after.map_or(part.len(), |n| n.min(part.len()));
+                let send = stall_after
+                    .or(drop_after)
+                    .map_or(part.len(), |n| n.min(part.len()));
                 let _ = stream.write_all(&part[..send]);
+                if stall_after.is_some() {
+                    st.lock().unwrap().body_bytes_served += send;
+                    let _ = stream.flush();
+                    std::thread::sleep(std::time::Duration::from_secs(10)); // hold the socket, send nothing
+                    return;
+                }
                 if path != "manifest.json" {
                     st.lock().unwrap().body_bytes_served += send;
                 }
@@ -398,4 +410,30 @@ fn should_keep_previous_files_when_redownload_fails_verification() {
 
     assert!(matches!(r, Err(ModelError::Hash { .. })));
     assert!(active_model(root.path()).is_some());
+}
+
+#[test]
+fn should_fail_in_bounded_time_and_resume_when_server_stalls_mid_body() {
+    let (server, m, url) = fixture("v1");
+    server.state.lock().unwrap().stall_after = Some(100_000);
+    let root = tempfile::tempdir().unwrap();
+
+    let started = std::time::Instant::now();
+    let first = download_with_stall_timeout(
+        root.path(),
+        &url,
+        &m,
+        &no_cancel(),
+        &mut |_, _| {},
+        std::time::Duration::from_millis(500),
+    );
+
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+    assert!(matches!(first, Err(ModelError::Http(_) | ModelError::Io(_))), "{first:?}");
+    let part = root.path().join(".staging-v1/model-Q4.gguf.part");
+    let kept = std::fs::metadata(&part).unwrap().len();
+    assert!(kept > 0 && kept < 200_000, "{kept}");
+
+    download(root.path(), &url, &m, &no_cancel(), &mut |_, _| {}).unwrap();
+    assert_eq!(server.state.lock().unwrap().ranges[1], Some(format!("{kept}-")));
 }
