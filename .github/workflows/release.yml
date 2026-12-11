@@ -11,7 +11,8 @@ jobs:
   release:
     runs-on: macos-latest
     env:
-      TARGET: aarch64-apple-darwin
+      # One app for Apple Silicon and Intel Macs: both slices of the app and of llama-server.
+      TARGET: universal-apple-darwin
     steps:
       - uses: actions/checkout@v4
 
@@ -34,6 +35,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
 
@@ -142,6 +145,19 @@ jobs:
           xcrun stapler validate "$dmg"
           spctl -a -vv -t open --context context:primary-signature "$dmg"
 
+          echo "--- both architectures in the app binary and the sidecar, each built for the minimum macOS"
+          min_macos="$(sed -n 's/.*"minimumSystemVersion": *"\([0-9.]*\)".*/\1/p' src-tauri/tauri.conf.json)"
+          for bin in "$app/Contents/MacOS/tibetan-screen-ocr" "$sidecar"; do
+            for arch in arm64 x86_64; do
+              minos="$(otool -arch "$arch" -l "$bin" | awk '/LC_BUILD_VERSION/ { found = 1 } found && $1 == "minos" { print $2; exit }')"
+              echo "$(basename "$bin") $arch: minos $minos"
+              if [ "$minos" != "$min_macos" ]; then
+                echo "::error::$(basename "$bin") ($arch) requires macOS $minos, the app promises $min_macos"
+                exit 1
+              fi
+            done
+          done
+
           echo "--- the signed sidecar executes (a signing or runtime problem kills it before it prints)"
           env -i PATH="$PATH" HOME="$HOME" "$sidecar" --version
 
@@ -171,3 +187,19 @@ jobs:
             echo "::error::expected exit 1 with a model-folder error, got exit $status"
             exit 1
           fi
+
+      # tauri-action maps a universal build to both Mac entries; an Intel Mac asks for darwin-x86_64.
+      - name: Check the updater feed covers both Mac architectures
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release download "$GITHUB_REF_NAME" -p latest.json -D "$RUNNER_TEMP" --clobber
+          python3 - "$RUNNER_TEMP/latest.json" <<'PY'
+          import json, sys
+          platforms = json.load(open(sys.argv[1]))["platforms"]
+          missing = {"darwin-aarch64", "darwin-x86_64"} - platforms.keys()
+          if missing:
+              sys.exit(f"::error::latest.json has no entry for {sorted(missing)}; it has {sorted(platforms)}")
+          print("latest.json platforms:", sorted(platforms))
+          PY

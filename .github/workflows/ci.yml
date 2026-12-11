@@ -73,4 +73,5 @@ jobs:
 
       - name: Build the patched llama-server
         if: steps.cache.outputs.cache-hit != 'true'
-        run: scripts/build-llama-server.sh aarch64-apple-darwin
+        # The release's target (TARGET in release.yml): a different one would never fill its cache.
+        run: scripts/build-llama-server.sh universal-apple-darwin
