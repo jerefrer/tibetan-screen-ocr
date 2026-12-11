@@ -15,6 +15,10 @@ use crate::tray;
 
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(30);
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+/// A stalled request to the release server must end, or `checking` would stay set forever.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// The whole download of the signed bundle (the updater applies one total timeout per request).
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 /// An update that is downloaded and verified, waiting for the user to restart.
 struct Ready {
@@ -27,6 +31,21 @@ struct Ready {
 pub struct Updates {
     ready: Mutex<Option<Ready>>,
     checking: AtomicBool,
+}
+
+/// Holds the `checking` flag; releases it when dropped, on every path including a panic.
+struct CheckGuard<'a>(&'a AtomicBool);
+
+impl<'a> CheckGuard<'a> {
+    fn try_acquire(flag: &'a AtomicBool) -> Option<Self> {
+        (!flag.swap(true, Ordering::SeqCst)).then_some(CheckGuard(flag))
+    }
+}
+
+impl Drop for CheckGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 /// The tray label for a downloaded update.
@@ -72,11 +91,11 @@ async fn check(app: &AppHandle, manual: bool) {
     let Some(state) = app.try_state::<Updates>() else {
         return;
     };
-    if state.checking.swap(true, Ordering::SeqCst) {
+    let Some(guard) = CheckGuard::try_acquire(&state.checking) else {
         return;
-    }
+    };
     let outcome = find_and_download(app, &state).await;
-    state.checking.store(false, Ordering::SeqCst);
+    drop(guard);
     match outcome {
         Ok(Some(version)) => {
             tray::show_install_update(app, &install_label(&version));
@@ -94,10 +113,15 @@ async fn find_and_download(app: &AppHandle, state: &Updates) -> Result<Option<St
     if let Some(ready) = state.ready.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         return Ok(Some(ready.update.version.clone()));
     }
-    let updater = app.updater().map_err(|e| e.to_string())?;
-    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+    let updater = app
+        .updater_builder()
+        .timeout(CHECK_TIMEOUT)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let Some(mut update) = updater.check().await.map_err(|e| e.to_string())? else {
         return Ok(None);
     };
+    update.timeout = Some(DOWNLOAD_TIMEOUT);
     let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
     let version = update.version.clone();
     *state.ready.lock().unwrap_or_else(|e| e.into_inner()) = Some(Ready { update, bytes });
@@ -131,6 +155,21 @@ mod tests {
     #[test]
     fn should_parse_version_label_when_update_found() {
         assert_eq!(install_label("0.2.0"), "Restart to update to 0.2.0");
+    }
+
+    #[test]
+    fn should_release_checking_flag_when_guard_is_dropped_or_panics() {
+        let flag = AtomicBool::new(false);
+        let guard = CheckGuard::try_acquire(&flag).expect("free flag");
+        assert!(CheckGuard::try_acquire(&flag).is_none());
+        drop(guard);
+        assert!(CheckGuard::try_acquire(&flag).is_some());
+        let r = std::panic::catch_unwind(|| {
+            let _g = CheckGuard::try_acquire(&flag).expect("free flag");
+            panic!("check blew up");
+        });
+        assert!(r.is_err());
+        assert!(CheckGuard::try_acquire(&flag).is_some());
     }
 
     #[test]
