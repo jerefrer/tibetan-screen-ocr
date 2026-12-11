@@ -1,0 +1,547 @@
+{
+ "engine": "bdrc-app-Ume_Petsuk",
+ "load_s": 0.142,
+ "pages": {
+  "chogyal__dark": {
+   "s": 1.499,
+   "new_tokens": null,
+   "text": "ག་ཀོད།ཇོ་རོ་སོན་ཏོ་རྟོ།\n+ཏོ།ཇོ་ཨོུད།ཨདྷི་ཏོཏྩ།ཧེ་རེ།"
+  },
+  "chogyal__mantra3": {
+   "s": 1.453,
+   "new_tokens": null,
+   "text": "།ཡཧཤྷཨཱྷྷྷ་དཤཱ་ཨྷ་ར།"
+  },
+  "chogyal__prose1": {
+   "s": 1.578,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "chogyal__prose3": {
+   "s": 1.202,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "chogyal__retina2x": {
+   "s": 2.099,
+   "new_tokens": null,
+   "text": "།སྣཨ་+ཧི་ཨཏར་ར་རཨག་དདྷ་ཐུཏ་ར་ཏེ།ར་དྲཏ་།\n།སྷ་རི་དྷ་དྷ་+ཧིདྷཀྱི་ཨཛ་ཀྱི་ཙུྷ་ཏཱ།ཧཨ་།\n།ནྷི་རྟ་དཏ་རྒྱར་ཉིཏ།དབོར་བགུར་ཧདྷི་ཨ་དིྷི་དྷི་དཐ།"
+  },
+  "chogyal__small15px": {
+   "s": 1.127,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "chogyal__tinted-mantra": {
+   "s": 1.651,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "ddc-uchen__mantra3": {
+   "s": 2.734,
+   "new_tokens": null,
+   "text": "སྣ་དྷ་+ཧཱ་ལྷ་རི་ཤྷི།ངང་བྷྲཱི་ཧ་རི་+ཨ་ར་རི་ཤཱཨདྷི།རང་ནཧ་ཛྷི་ར་ཧོ་དྷི་ཏེ།\n།+ཧ་རསྷ།ནཨ་ག་ཏེག་དྷེ་རཱ་ཛག་+ཧེ་རཱ་ཛ་ཨཱ་ག་དྷེ་རཧོ་+ཧི་རཱ་ཧཱ།ངི་དྷ་རྗེ་ཧནྡྷ་ཇེ་+ཧ་དེ་རཱ་ཞཱ།\n།ཨ།\n།ནི་ཧ་+ཧི་ཨྷ་+ཧཾ།ནཻ་ངང་ཛྷ་ར་དཝཧ་ནཧ་+ཨིཿ+ཧཱུཾ།ནིཾ་ཏྱི་+ཧ།ཧཱུ་ཧཱ་ཏི་ནི་ཀཱ་ན་ཀྱི།"
+  },
+  "ddc-uchen__prose1": {
+   "s": 2.131,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "ddc-uchen__prose3": {
+   "s": 2.214,
+   "new_tokens": null,
+   "text": "།བུ་+ཧར་རི་རྡོ་ཇོྟ་གཟ་ཀྱི་སྒོྷ་ར་རཱ།རང་ཛད་སྒ་དུ།\n།སྣེ་ཏོག་ནི་+ཧོོ།ལ་སྣ་རཱ་ཟཀི་བགྷུ་ཨི་གྱུ་ཨུ་+ཧརྟ་།\n།ངར་སྣ་ཨཱ་ཀ་ནི་+ཧ་ཛ་མུ་རི་ཇི་རྗེ།ར་མུདྷ་ཧུ་བཱུཾ་ཨཱ།"
+  },
+  "jomolhari__dark": {
+   "s": 2.069,
+   "new_tokens": null,
+   "text": "ཨིཏ་+་ཏི་+ཏིད་རི་+ཨོ་ཨཻསྐོཨོ་དོ་ཏོ་ཨོ་+ཨོ་རོད།\nསིདོཀོར་དུ་རཧི་ཏོ་རོ་སོྟ་ཏོ་རོ་ཏོ་ཙུ་ཏིོ།"
+  },
+  "jomolhari__mantra3": {
+   "s": 2.439,
+   "new_tokens": null,
+   "text": "།རུ་དྷོ་ཤཱུཨུ་རྣིཾ་+ཧ་ལྷ།རུ་རི་བྷཱུཾ་དྷི་+ཨ་ལྷཱཨ།ནན་སྣ་ཛཀ་རྣི་+ཝཱཨ་ལྷཱ།རཱ་ད་ཏཱི་+ཧ་རནཧི་རུན་ག་ནཧུ།\n།རྚཱཀཱཨྷ་རུ་+ཨ་རྷེ།+ཨཱི+ཨི་ཧཱི་ངཊཨ་དུ་+ཧཱུཾ།དྷ་དྷ་དྷ་དྷ་ནཧི་ཏ་རན་ལྡ།ཨར་ཧསྷ་རཱཧ།"
+  },
+  "jomolhari__prose1": {
+   "s": 1.876,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "jomolhari__prose3": {
+   "s": 1.71,
+   "new_tokens": null,
+   "text": "།ཉི་རཅ+ཨེར་ཀི་+ཧི་གཏུ་དྷ་དཏྷེ།གཉིར་དྷི་དྷ་ཏན་སྒ་རཱ་།\n།དྷཏ་ཐིད་+ཨག་རན་ཏཏ།དྷ་རྡེཨེར་ཐར་ཏྷཨར་རུ་རདྷེ་ཨཱི།"
+  },
+  "jomolhari__retina2x": {
+   "s": 1.867,
+   "new_tokens": null,
+   "text": "།རྡོེ་+ཧཱི་+ཧིྷ་ར་ར།+ཧད་རྡེ་དྲི་ལྷཱ་ཛ་སྐྱི་རོད་ཏི་སགྷུ་རཱ།\n།གརྟ་ཨ་ནི་ཨི་ཏིྷདྷ་རན་ཞུ་ཀཱ་ཏྲ་དྷ་ཧདྷི་ར་ར་ཀྷི་ཏཱ་།\n།ར་ཉིྟ་ཏསྐི་ཏ་ཏ་ཛ་རི་ཧད་རད་ཨ་ཀཱ་།ར་བྷུཾ་དྷ་ཏྲ་བྷུཾ་ཨཱ།"
+  },
+  "jomolhari__small15px": {
+   "s": 1.024,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "jomolhari__tinted-mantra": {
+   "s": 2.171,
+   "new_tokens": null,
+   "text": "།+ཧྷ་+ཧེྷ་ཏུ་ཏྷལཱ་+ཧེ་ཧ་ད་ཐྚ་ཀ་+ཨིྷ་+ཧཱཨ་དྷ།"
+  },
+  "kailasa__dark": {
+   "s": 1.825,
+   "new_tokens": null,
+   "text": "།ཨུཏིོ་ཨུཀོ་ཧྟ།\n།+་ཨོ་ར་ཏོ་རོ་ཏ་ཨོན་རྡོ།ཨི།"
+  },
+  "kailasa__mantra3": {
+   "s": 2.408,
+   "new_tokens": null,
+   "text": "།སྣ་ད་+ཧཏྲ་ད་+ཧ་ཨཱྷ་ནཧ།ངཻ་ལྷཱ་ནི་བྷ་དིྷཱ།ངཨ་+ཧིྚཎྷིཎི་ཀཱི་ཧ་སྣ་སྣ་+ཧ་སནཏ།\n།ནཻ་རནྷ་རཱཨ་དྷེ་ར་དན་ཏ།སྣ་+ཧ་རཨཱ་ཨཱ་རར་།ར་+ཧ་ར་དྷ་དེ་རྣྷི་ར་ཏིསྷ།རི་+ཧུ་དྷི་ཐ་ལཱ་།\n།རུ་རྟོ་བྷ་དྷེ་ཐལྷཱ།རུ་རི་ཧ་རདྷེ་+ཧཱལྷཱ།ང་སྷཱ་ཛྜི་+ཧེ་+ཧཱཱ།ར་དྷ་ཏིྷི་དྷི་རུ་ཝ་+ཧཱ།"
+  },
+  "kailasa__prose1": {
+   "s": 2.154,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "kailasa__prose3": {
+   "s": 3.594,
+   "new_tokens": null,
+   "text": "།རི་+ཧ་རཨཱང་+ཨི་རཱ་ཧོརྟ་གཏྲད་ཉི་སྒི་ཨཱ་དཏ།ར་རྟ་སྒར་།\n།རྡེ་ཏོག་ཏི་+ཧཱི།དྷེ་ར་དང་ཨཱ་རཻ་ར་+ཧའི་སགྷུ་ཏ་དྷ་+ཧཨཱ་།\n།ངདྷ་ལཱཨག་ནི་ཏུ་ཨ་ལྷཱི་ཧེ་རོ།རིདྷི་རྷ་ར་དྷི་ཏཱ།"
+  },
+  "kailasa__retina2x": {
+   "s": 2.6,
+   "new_tokens": null,
+   "text": "།ནོ།ཨཱ་ཀི་རང་ཨཱི་དིྷ་ཏ་རྟི་རོ་ཨཱ་ར་ཇོ།རོ་ཀུཏ་ར།ར།\n།དི་ར་དན་ཏི་དྷ་རཨཱཨ།ར་+ཨུ་ཏ།རཱ་རི་དྲ་ད་དརྟ་+ཧདྷ་ད་གྷུ་ཏ་\n།ཨཱ།དཏྲ།རི་ཏན་ཨཱ་རརྟཨཱ་རན་ར་དྟ།རན་རཱཊྷུ་རྷ་ཨཱ་ཐ་ཏྲ།"
+  },
+  "kailasa__small15px": {
+   "s": 1.259,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "kokonor__mantra3": {
+   "s": 2.59,
+   "new_tokens": null,
+   "text": "།རང་ཧཱཀན་སུ་+ཧྷེ།+ཨོ་ཧཱུ་ཡན་སུ་+ཧཾ།ཧ་ཧ་ཧ་ཧ་ཧེཨཨ་ལྷན།ར་ཧཱ་ཧཱ་ཨཱཨཨཱ།\n།བ་ད་སབྷ་སྣ་སྦཱ་+ཧྱ།རི་ཧཱུཾ+ཨ་ལྷཱཨ།སྦ་དྷ་རན་སྣ་ཨ་རཱན་དྷ་ནུྷ་ནཻ་ནུ་ཧུདྷི་ར་+ཧ་ཨཱ ༣ཨུ་ར་ཧ་རི་ཧི་+ཧ།\n།པེ་+ཧཱུཾ+ཧ་རྷི་ཧ་རུ་ཧར-ཨ་ལྷ་དྷེ་ཏོྷ་དྷེ་ར་དྷ་ཧཱུཨོ།དེ་དྷེ་ལྷ་ཇོ་ཏ།"
+  },
+  "kokonor__prose1": {
+   "s": 2.013,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "kokonor__prose3": {
+   "s": 1.177,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-chouk__mantra3": {
+   "s": 1.693,
+   "new_tokens": null,
+   "text": "ཡིང་ཏི་ཀཱ་ཏེ་སྭ་ར་ཀཱ་ཏེ་ར་ར་བ་ཀ་ཏེ་སེ་ར་"
+  },
+  "monlam-chouk__prose1": {
+   "s": 2.365,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-chouk__prose3": {
+   "s": 1.326,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-choukmatik__mantra3": {
+   "s": 1.706,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-choukmatik__prose1": {
+   "s": 1.694,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-choukmatik__prose3": {
+   "s": 1.354,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-dutsa1__dark": {
+   "s": 1.296,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-dutsa1__mantra3": {
+   "s": 1.871,
+   "new_tokens": null,
+   "text": "།ནི།ལྷ།ཨཎབྲན་རང།རང་སང།ཨྷ།ཏ་།རནི།"
+  },
+  "monlam-dutsa1__prose1": {
+   "s": 1.773,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-dutsa1__prose3": {
+   "s": 1.201,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-dutsa1__retina2x": {
+   "s": 1.435,
+   "new_tokens": null,
+   "text": "།གུ།\n།སྤྱོད་ཀངསྣང་ཨི་སངསངསརྷཨའ་ག་ཨཀ།\n།བཞི་ཨད་དྷ་རུངས་རང་པའི་དད་དྱས་ཨ་ཨང་ཨས།"
+  },
+  "monlam-dutsa1__small15px": {
+   "s": 0.99,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-dutsa1__tinted-mantra": {
+   "s": 1.662,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-dutsa2__mantra3": {
+   "s": 1.825,
+   "new_tokens": null,
+   "text": "། +ཨི།ཡིང་ས་རན་ཨ་ཏ་ན་དཱི།ཨཱི་ཨི་+ཊཱི་+ཧིྷཱ་ན་ད་ཀི་ནི་།\n།ན་པ་པ་ཨ་བདུ་།ཡི་བཱ་གི་ར་རི་བྷི་གི་ཨི་ཧྲི་བི་ཀི་ཏ་ན་ན་རྡཱི་པ།\n།ཡི་བྲ་པར་པ་བ།མ་ན་སྔ་ལང་བར་སར་ཏེ་དི་པ་ཏིྚ་དེ་རི་སི་བ་བ།"
+  },
+  "monlam-dutsa2__prose1": {
+   "s": 1.688,
+   "new_tokens": null,
+   "text": "",
+   "error": "No lines detected"
+  },
+  "monlam-dutsa2__prose3": {
+   "s": 1.276,
+   "new_tokens": null,
+   "text": "།ནས་ནི་བརིད་པ་ངག་དང་ངས་སིཨིར་རྟབགས།\n།ནས་ཤེད་ན་ཤེད་ཀི་གངས་ཀིང་ཆི་ངབ།ཞ་༎\n།ནངསངས་རྣས་ཏིདཤིག་དཀུ་རང་འི་བང་ཏཆི་མེད།"
+  },
+  "monlam-ouchan1__mantra3": {
+   "s": 2.265,
+   "new_tokens": null,
+   "text": "།ནི་ཛ་ཐ་རན་དྷ་རན་+ཨ་ཨ།ན་+ཨཱ་ཏྲ་འྲད་ན།ཟ་+ཧུ་ར་ཧ་ཐེ་ནི་ཏྲ་ཏིཨཱིསྷ།དྲི་ཏི་ནཧཱུ་+ཨུ་ལཱ།\n།རན་དྷོ་ཧ་ནྀད་+ཨུ་ལཱཨ།ར་དྲིད་ཨཱཧ་ནཱུཨི་+ཨུ་ལཱཨ།ན་+ཨཱ་ཛཀི་ནཱུཨི་+ཨུ་ལཱཨ།རང་ཞ་རི་ཐུཾ་ནྷིད་ཏུ་ངར་ཞུ།"
+  },
+  "monlam-ouchan1__prose1": {
+   "s": 2.13,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-ouchan1__prose3": {
+   "s": 2.021,
+   "new_tokens": null,
+   "text": "།ཇ་ཞུན་+ཧི་བ་ནན་ཀཱ།ནཧེ་ཛ་ཛ་ཇ་ཏོ་ཨ།སགྷེ་དུ་རྡེ་ཏི་ཁེ་ཨུ་།\n།དི་རྟོག་དྷ་ཏ་ཇཁུ་ར་ད་མུ་ཨན་གྷུ།ཀེཨ་གཞི་ར་+ཧི་ཨཱ།\n།རང་སི་སྣ།དི་ཨ་དྲ་+ཧོག་དྷ་དྷ་ཀན་གཞི་ཏཱི་ཞུདྷ་ཧེ་ར་ཨ་རུ་ཨ།"
+  },
+  "monlam-ouchan2__dark": {
+   "s": 1.729,
+   "new_tokens": null,
+   "text": "།ཨོདྷི་ཨོ་དོཨོ།སུ།\nཨཏོ་ཇོཨོཨི་ཇ་སུྴ།\n།སིཏི་ཨཀོ་ས།"
+  },
+  "monlam-ouchan2__mantra3": {
+   "s": 2.366,
+   "new_tokens": null,
+   "text": "།རཀ་རུ་བྷཧེ་ཧནཧ་པ་དྷུྷི་ཧཱཨཨཱཧཨ་+ཨན་མཏྟག།\n།ར་+ཧུ་ནཧཱ་དྷི་ན་ཏྷུ།ར་+ཧི་+ཧཱ་ལྷ་།སྣ་དྷ་རན་སྣ་ནར་ར་ཧཱ་ཨཱཧི་ཨ་ཏྷི་རཱནྷ་ག་དྷ་ར་+ཧུ་ཊཱི་ཧི་ཧཾ།\n།ངིད་+ཧིྷ་+ཧི་ཧ་རུ་+ཧུ་ལྷཱ་+ཧི་ཨནུ་ཧི་ཏུ་ཧ་ཐ་ཧ་ཧ་ཞུ་ལྷཱ་ཏོ།"
+  },
+  "monlam-ouchan2__prose1": {
+   "s": 2.01,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-ouchan2__prose3": {
+   "s": 1.265,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-ouchan2__retina2x": {
+   "s": 2.227,
+   "new_tokens": null,
+   "text": "།རད་ཏི་སྣ།དི་རྟ་དྲ་དྷཧར་དྷ་ད་ཀཱ་ཧ་ར་ཧི་+ཨཱི་+ཧུདྷ་རྷི་རྟན་ཀྲ་རྟུ་ར་།\n།རི་ཀོད་ཧ་ནྷི་རི་ཀུ་དྷ་ཏ་དྷ་དྲ།ར་དྷ་ནད་གྷུ་ཇིྷ་+ཨི་སུ་ར་རོད་+ཨཱི་།\n།ཨཱ་རུ།དྷ་ཏྲ་དོ་+ཨི།བུ་ར་ཏུ་སྣ་+ཧི་རི་ཨ་དྷི་རི་རི་ནད་ཀྱི་རྣ་།"
+  },
+  "monlam-ouchan2__small15px": {
+   "s": 0.99,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-ouchan2__tinted-mantra": {
+   "s": 2.025,
+   "new_tokens": null,
+   "text": "།ངང།ངན་རུ་ས་རུ་+ཨ་ཆུང་ཨ་ཛ་+ཧུ་རད་ནུ།"
+  },
+  "monlam-ouchan3__mantra3": {
+   "s": 1.79,
+   "new_tokens": null,
+   "text": "།ཧ་ད་ཧཧཱ།ཧི་ཧྱི་ཧཱུཨི་ཧི་ཧྲི་སྣ་དྷ་བྷྀ་ཧ་ཧཱུཾ་ཏྭཱ་ཧ་ར་སནཧ་དྷ་ར་དྷེ་རུ་+ཧ།\n།ཨོད་སྣ་ནཾད་གྷ་རད་ལྷ་ཧེ་རཱ་དྷ་+ཧེ་འྲིད་ཀ་རུ་དྷི་དི་ར་+ཡ་ན་།རུདྷ་ནན་ཧེ་སྣ་སྣ་།"
+  },
+  "monlam-ouchan3__prose1": {
+   "s": 1.79,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-ouchan3__prose3": {
+   "s": 1.263,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-ouchan4__mantra3": {
+   "s": 2.325,
+   "new_tokens": null,
+   "text": "དཱི་+ཧུ་སླ།རྗི་རྣོཾ་+ཧུ་རྟ།སྣ་ར་+ཧ་ར་+ཧྷ་སྣ་ཛ་ཝཧུ་ར་བྷ་ཛྷ་ཅུ་དརྒ་+ཨི།\n།སྒ་རྒ་དྷ་རུ་ཞ་ལྷཱ་+ཧི་སྷི།ནཎྷཱི་དྷ་དྷི་གྭ་ར་ཧི་ཧྷི།ལདྷ་ཛྷཎྷི་རྟ་+ཧུཾ་དྷི་ཨེ།\n།ཨཱཟཟ།ནི་སྒ་དྷེ་སྒ་དྷེ་རཱ་ཛྷ་ག་དེ་ས་ཛྷ་རི་སྐ་རྟེ་ཛོ་ཧཱུ་སུ་ཛྷ།ནི་+ཧ་དྷེ་ཏནྲ་+ཧེ་+ཧ་དྷེ་ཨུ་ཟ༎"
+  },
+  "monlam-ouchan4__prose1": {
+   "s": 1.997,
+   "new_tokens": null,
+   "text": "",
+   "error": "No lines detected"
+  },
+  "monlam-ouchan4__prose3": {
+   "s": 1.769,
+   "new_tokens": null,
+   "text": "།སྣརུ་+ཨི་ཛུདཱཨ་ད་ཟས་ཛ་ཛ་དྷར་ཁུཾ+ཧ་གྷུྷ་རུ་ཏེ།ཞི་ཞིཏ།\n།+ཧི་ཝ་ཛྷཏ་རྒྲ་ཏ་ཞི་ཛྭ།ཨཾ་ཛྭཱ་ཝཛ་ཝྷི་ར་ཞི་ཐུཾ+ཧ་བྷི་ཛ༎"
+  },
+  "monlam-ouchan5__mantra3": {
+   "s": 2.302,
+   "new_tokens": null,
+   "text": "།ཡིྷ་+ཧི་+ཧྷཱུཾ་+ཧ།ཡིཾ་སྤ་དྷ་དྷ་ཁ་དྷ་ཧཱུཧཱུཾ།རི་+ཨུ་ཧ།ཝྷཱུ་སཞ་+ཧ་འི་ནཧི་ཁྭ་ན་།\n།སྣ་སྷཾ+ཧ་དྷ་+ཧཱ་ལྷཱྷ་ནྷིཾ།གོ་ལྷཱ་གི་+ཨ་ཇི་ཧཱཾ་ཧི་རོད་ཧིཧཊཎྷྲཱི་ལི་ཏྲི་ཧ་ཛྷ་སྒ་དྷིཾ་དྷཀྟ།\n།སྤོཾ་ཧཟྷུ་རཨཱ་ཧཱ་ར་+ཧ་རར།བྷ་སནཧ་+ཧཱ་ཝཱ་ན།སིྷུ་རན་དྷ་ཧེ་སྷོ་དྷ་+ཨིསྷ།ཧཱུཾ་ཧོཾ་+ཧི་ཞྭཱ་ལྷཱཨ་༎"
+  },
+  "monlam-ouchan5__prose1": {
+   "s": 2.296,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-ouchan5__prose3": {
+   "s": 2.098,
+   "new_tokens": null,
+   "text": "།ཉི་ནཧད་མྷུ་རན་དམ་ཨི་ལགགནན་ཀདི་ཁོ་ཨཱ་ནཧན་ཞི་ཧ་ཅྷུ་གཚིག་།\n།ཆོགནྲན་ཛ་ཨི་ཧྲེ།འསྣ་ག་ཞི་རི་+ཧུ་དྷིར་ནན་ཇོ་+ཧིྷ་ཛད་རད་།"
+  },
+  "monlam-paytsik__mantra3": {
+   "s": 2.9,
+   "new_tokens": null,
+   "text": "།ཨུ་ཏོ་བ་མེ་བྷ་ཝང་དུ་དག་ཨ་མེ་བྷ་ཝ།ཨ་+ཨཱ་དམེ་བྷཱཨ་ཝངབརྦ་པད་མེ་པུ་པནྴ།\nཔརྦ་ཀརྨད་དུ་བ་མེ་།བཤིྟ་བུད་པབུཀུ་ཏུ་ཧཱུ།ནཧ་ན་ན་ཧ་ཧོྦྷ་ཨག་ཏ།སརྦ་ཏ་བྷ་ཨག་ཏ།\nབད་བ་དམེ་བུ་+ཧ།བྡྷི་བྷ་ཝ།མན་པ་མ་པ་པར་ལཱད་ལཱདཐིསྷ་བད་ག་ཏུ་དང་།དཔོ་ཨཧཱཾ།"
+  },
+  "monlam-paytsik__prose1": {
+   "s": 2.211,
+   "new_tokens": null,
+   "text": "",
+   "error": "No lines detected"
+  },
+  "monlam-paytsik__prose3": {
+   "s": 4.246,
+   "new_tokens": null,
+   "text": "།ཉི་མ་སྦས་དངའི་ལགས་ཀྱ་སྒྱཨལ་མ་ཉི་བུ་དབུ་གཅིག་"
+  },
+  "monlam-sans__mantra3": {
+   "s": 3.876,
+   "new_tokens": null,
+   "text": "།རུ་ཐོ་ཧོཾ་དྷི་+ཨ་ལ་།ར་རེ་ཧོ་རདྷེ་+ཨ་ལཱཨ།ན་སྣ་ཛཀོ་རདྷེ་+ཧ་ལ།རང་+ཧུ་རི་དྷྲི་རདྷེད་རུ་ཨ་།\n།རང་+ཧུ་འ་+ཧ་ར་ཆུ་དྷེ།ནཧྀཥྷཱ་ཧེ་ང་བྷའང་ཛཱ་དྷཾ།རཧོ་ཧོ་དྷོ་དྷ་+ཨིྷྞཱ་ག་ལཱ།རང་+ཧུ་ཧ་ཞཱ་ག་ཏ།\n།ཇ་དྷ་+ཧ་+ཨིད་སྣ་ཧ།ཇ་ཧྲི་ཧུ་ལ།+ཨ་རྷ་ར་དད་ཨ་རན་ཏ་ཝཱ་ཧ་ཧིཾ་ན་བྷ་དྷི་ཇ་+ཧ་རཱཨ་དཱ་དྷ་ཧ་རི་ཧྲི་ཧཾ།"
+  },
+  "monlam-sans__prose1": {
+   "s": 2.536,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-sans__prose3": {
+   "s": 2.349,
+   "new_tokens": null,
+   "text": "།+ཨེུ།རི་རོ་ཨ་དོ་ཨོ།+ཨོ་+ཨི་ཇི་ར་ཨད་ཀི་དྷ་+ཧེ་དུ་ད་ཨཱ།\n།ཨཱ།རེ་ཏི་དྷཱ་ཨསྣ་ཧ་ཇ་ད་ར་དོ་སྒྱིཨ་ན་ལཱན།ཏ་ར།\nཨ་ཧ་ཏརྒ་ཇོད་ཏི་ཏིྷུད་ར་གྷཱཱིུ ༢ཨ་ར་དོ་ཨོ་ཇ་ཆུ་རུ་ཛད།ཨ་དཊ་།"
+  },
+  "monlam-tikrang__mantra3": {
+   "s": 1.971,
+   "new_tokens": null,
+   "text": "པོ་རཏུད་ཏེ་ད་དུ་ར་+ཨུ་ཏ་དན་ཏེ་དྲ་རེ་དོ་ཨེ་ར་།\n།སྡོ་རར་འ་འི་ལོ་དག་ར་བ་དན་ཨ།\n།དེ་སྙིཨེད་རོ་རིད་ར་རིད་རེ་ར་རུ་གདངང་འཏེ་།"
+  },
+  "monlam-tikrang__prose1": {
+   "s": 1.766,
+   "new_tokens": null,
+   "text": "",
+   "error": "No lines detected"
+  },
+  "monlam-tikrang__prose3": {
+   "s": 1.404,
+   "new_tokens": null,
+   "text": "།ཨོན་།དེབར་དང་\n།ཨངརྟུ་དོད་རང་ད་དད་དང་དང་ཀད།རན།"
+  },
+  "monlam-tiktong__mantra3": {
+   "s": 1.676,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-tiktong__prose1": {
+   "s": 2.052,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "monlam-tiktong__prose3": {
+   "s": 1.287,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "sambhota-yigchung__prose1": {
+   "s": 2.513,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "sambhota-yigchung__prose3": {
+   "s": 2.23,
+   "new_tokens": null,
+   "text": "།རྦས་པར་བཤད་\nཨ།ལ་།ཨཱ་\n།ནཟྲང་ཐས།"
+  },
+  "tib-us__mantra3": {
+   "s": 2.673,
+   "new_tokens": null,
+   "text": "།ཨཱཨ།ཨ་ཨཙཏ།ནིཨརིས་རྟ།\n།བ་གཏིཊྠ་+ཧ།བ་གྷ་རཱ་ཁྷཱཨཎྷི་གྱི།བྷ་ཧ་།\n།ལནག་ཀ་དྷ་དྷཱྷཨཱཨིཇི།ཨྚི་ཐཀིཨན་ཨ།"
+  },
+  "tib-us__prose1": {
+   "s": 1.813,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "tib-us__prose3": {
+   "s": 1.495,
+   "new_tokens": null,
+   "text": "།བནཧིྷ་དྷཱི་+ཧ་སུཨ་རའི་སྷ་ཨསཨཨ་ཁ་མ།བ་ཨ་།"
+  },
+  "tmu-alpha__mantra3": {
+   "s": 3.018,
+   "new_tokens": null,
+   "text": "།ཏནྷ།ངའི་ཏི་ཏྷྷིཧཱྷུྷ་དྷ་+ཧྷཱ་+ཧུྟཱཎཧ་ཨཱཨ་+ཨུ་ཧོ་ཏེ་ཧཱ།\n།ཨི་ནཧཧཏྷུག་ལ་ཨིསྷཱི་ལོཀ་དྷིིཧིནྷ་པ།བུྷ་ཨ་ཨཨམ།\n།ངཻ་+ཧཱྷིྷི་ཨྷ་པ་ཧནྷ་ཏཱ།རིྷྷ་ཏཱ།ངན་རརྷ་རན་+ཧ་སྦྱང་རཱསྷ་ར་མུདཏ་དི།"
+  },
+  "tmu-alpha__prose1": {
+   "s": 2.114,
+   "new_tokens": null,
+   "text": "",
+   "error": "No lines detected"
+  },
+  "tmu-alpha__prose3": {
+   "s": 1.339,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "tmu__dark": {
+   "s": 1.507,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "tmu__mantra3": {
+   "s": 2.82,
+   "new_tokens": null,
+   "text": "།རྷ་ཏཱཨུ།བིཐྟ།སཎྜ་ཨ་རྣ་ནཧཱན།ཐ་ཨཏུཨྷཨཱིྷི།\n།ཡིྷ་དྷཨཱདྷིཧཏ་ཧི་ཏཐཏྲྟ།\n།ཨིན་སོདིཙ་+ཨྷཏྟ་+ཧ་ཨྟ་ཧཱ།"
+  },
+  "tmu__prose1": {
+   "s": 2.228,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "tmu__prose3": {
+   "s": 1.436,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "tmu__retina2x": {
+   "s": 2.413,
+   "new_tokens": null,
+   "text": "།ར།སྷཨ་རྡེཏིྷཱཧཏ་དྷཨཐ་ཨཏ་རདྷེ་དྷེ་རྡིྷ་ར།ཨཱ།\n།ཐུ་ད་དྷཐུཨ་སནཧ་བྷདྷ་ར་ཏི།དྲི་རཏ་རཱ་ཀཱཧྷ།\n།+ཨིྷི་དྷ་ཨ་རུ་ཀཱད་རོྷི་སུདྷ་ར་ཨིྷ་དོདྷ་དྷཱ་ཧཱི།"
+  },
+  "tmu__small15px": {
+   "s": 1.217,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "tmu__tinted-mantra": {
+   "s": 1.519,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "uchen05__prose1": {
+   "s": 1.427,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "uchen05__prose3": {
+   "s": 1.454,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "yagpo-sambhota__prose1": {
+   "s": 2.336,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "yagpo-sambhota__prose3": {
+   "s": 2.384,
+   "new_tokens": null,
+   "text": "།ཨཱ་དྲ་དྷི་ཏྲི་བྷུཾ་ཏྲི་སུ་+ཧ་དྲ་ཎཧུཾ་ཏྲི་ཀུ་དྷི་ཧ་དིྷད་ཏྲ།\n།སྦཱ་དྲ་དྷཱ་ཀི་སཱ་དྷཱ་དྲྷཱ་རན་ཏི།དི་རུ་རྲ་ཀ་ནཧུ་ཀྷཱི་ཏྲ་ཁྲི་།\n།ཧྲི་ཥཱུཾ་+ཧཱ་ཨཱ་ཀུན་ཀཱ་དྲ་++ཨི་+རི་+ཧཱ་དྭ་དྷཨཱ་ཧཱི་དྷ་ཇིུ་+ཧ་ཨཱ།"
+  },
+  "yagpo__mantra3": {
+   "s": 3.423,
+   "new_tokens": null,
+   "text": "།ཏི་ཧི་+ཨི་ཧི་ཨ་+ཧེ་དྷ་དྷ་ཧི་།\n།ནི་+ཧ་སབྷ་+ཧ་རན་ལ་དྷེ་རནྷ་+ཧི་རོད་ཀཱ་རུ་དྷི་ཏི་རིསྷ་ངར་།རནྷ་ང་དྷེྷ་དྷཱ་།\n།ནོ་+ཨི་ཏྲི་ཏི་།ཧ་+ཧུ་ཏ་ཨཧ་+ཧུ་རྟ་།ཏྲིདི་།\n།བྷ་ཨ།ངང་རན་ས་རང་དརྷན་ར་+ཧཱ་རཱཨན་ཨུ་ཛ་ཐཨ་ཏི།"
+  },
+  "yagpo__prose1": {
+   "s": 3.058,
+   "new_tokens": null,
+   "text": "",
+   "error": "No lines detected"
+  },
+  "yagpo__prose3": {
+   "s": 2.072,
+   "new_tokens": null,
+   "text": "།ཀྲི་དི་ཨ་རྟྲེ་ལི།"
+  },
+  "youtso__mantra3": {
+   "s": 3.026,
+   "new_tokens": null,
+   "text": "།ངི་སནཧ་དྷི་+ཧ་གཱ་+ཨཱ་དྷེ་ར་དྷ་+ཧཱི་རོད་ཀ་ར་དྷི་རི་རིནྟྷ་ཨ་།རཱ་+ཧུ་ཨག་དྷེ་སྣ་དྷ་།\n།ཨཻ་ཧཱུཾ་ཧྲཱུཾ་ཧྲིཾ།+ཨ་ཧུ་ཏ་+ཨི་དྷུ་ཏ།ཏྲི་ཨི་ཧུ་ར།ན་ར་དད་ར་དྷ་གྷུ་ན་རང་ཆུ་རད་+ཨཱ་ཛྲཨཱ་ཏྷ་ར་ཏི།\n།ར་རན་སྣ་ཝ་ཆུ་+ཨ་ཏྲི་རདྷི།ང་++ཧི་+ཨ་ཏྲིད་+ཨ་ནཏ་ཏི་བྷི།ར་དྷ་རུ་ཟྷི་རན་ནུ་ཧི་ཏེ།"
+  },
+  "youtso__prose1": {
+   "s": 2.072,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  },
+  "youtso__prose3": {
+   "s": 1.624,
+   "new_tokens": null,
+   "text": "",
+   "error": "No valid lines after filtering"
+  }
+ }
+}

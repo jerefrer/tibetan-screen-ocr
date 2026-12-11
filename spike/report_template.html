@@ -1,0 +1,188 @@
+<title>Tibetan Screen OCR Benchmark</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Noto+Serif+Tibetan:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a benchmark report Jérémy reads and may forward to BDRC
+   IDEA a survey sheet: each engine is a route measured on the same ground, raw vs prepared
+   PICTURE dumbbell chart of error rate per engine, raw capture to preprocessed capture
+   COLOUR land #fbfbf2 ground, ink #13242e, sea #bfe3ee bands, contour brown for others, magenta for Yigdzin
+   TYPE Overpass 800 display + Overpass text, Noto Serif Tibetan for every Tibetan sample
+   LAYOUT title and key figures across the top, chart full width beneath; tables and examples in bands below */
+:root{color-scheme:light;--bg:#fbfbf2;--paper:#ffffff;--sea:#bfe3ee;--sea2:#e3f2f6;--ink:#13242e;--muted:#4d5f69;--rule:#d9dccf;--brown:#a8551b;--mag:#d6127e;--magsoft:#fbe1ee;--bad:#e2603c;--good:#2f8f5b}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--sea2);border-bottom:1px solid var(--rule)}
+h1{font-weight:800;font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;max-width:22ch}
+h2{font-weight:800;font-size:clamp(22px,2.6vw,30px);line-height:1.1;letter-spacing:-.01em;margin:0 0 10px}
+h3{font-weight:600;font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.lede{font-size:17px;color:var(--muted);max-width:70ch}
+.bo{font-family:"Noto Serif Tibetan",serif;font-size:18px;line-height:1.9}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px;margin-top:22px}
+.fig1{background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:12px 14px}
+.fig1 b{display:block;font-weight:800;font-size:clamp(26px,3vw,34px);line-height:1.1;font-variant-numeric:tabular-nums}
+.fig1.y b{color:var(--mag)}
+.fig1 span{font-size:14px;color:var(--muted)}
+.chart{background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:18px clamp(12px,2vw,22px);margin-top:22px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted);margin-bottom:12px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px}
+.row{display:grid;grid-template-columns:minmax(0,16em) minmax(0,1fr) 4.2em;gap:12px;align-items:center;padding:5px 0;border-top:1px solid var(--rule)}
+.row:first-of-type{border-top:0}
+.row .nm{font-size:14px;line-height:1.25}
+.row .val{font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.track{position:relative;height:24px;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--rule) calc(10% - 1px) 10%)}
+.seg{position:absolute;top:10px;height:4px;background:var(--rule)}
+.pt{position:absolute;top:5px;width:14px;height:14px;margin-left:-7px;border-radius:50%}
+.pt.raw{background:var(--paper);border:2px solid var(--muted)}
+.axis{display:grid;grid-template-columns:minmax(0,16em) minmax(0,1fr) 4.2em;gap:12px;font-size:13px;color:var(--muted)}
+.axis div:nth-child(2){display:flex;justify-content:space-between}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22em),1fr));gap:22px 36px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--paper)}
+th,td{padding:7px 8px;border-bottom:1px solid var(--rule);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th{font-weight:600;color:var(--muted);vertical-align:bottom}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+tr.y td:first-child{color:var(--mag);font-weight:600}
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,30em),1fr));gap:18px}
+.card{background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:14px}
+.card img{display:block;border:1px solid var(--rule);margin:6px 0 10px;max-width:100%;height:auto}
+.out{border-top:1px solid var(--rule);padding:6px 0}
+.out .lab{font-size:13px;color:var(--muted);display:flex;justify-content:space-between}
+mark{background:#ffd7c9;color:var(--ink);border-radius:2px}
+mark.del{background:none;color:var(--bad);font-weight:600}
+.err{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));gap:10px;margin:12px 0}
+.err div{background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:14px}
+.err .bo{font-size:26px;line-height:1.4}
+ul{padding-left:1.2em;margin:0 0 12px;max-width:72ch}
+li{margin-bottom:6px}
+.note{font-size:14px;color:var(--muted)}
+.alt{background:var(--paper);border-block:1px solid var(--rule)}
+@media(max-width:600px){.row,.axis{grid-template-columns:minmax(0,1fr) 3.6em}.row .nm{grid-column:1/-1}.axis div:first-child{display:none}.track{grid-column:1}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+
+<section class="band top"><div class="wrap">
+<h1>Yigdzin reads on-screen Tibetan almost flawlessly; Tesseract misses one character in three</h1>
+<p class="lede">A local benchmark for the screenshot-to-clipboard tool: 120 synthetic screen captures in 26 Tibetan fonts, prose and Sanskrit mantras, dbu can and dbu med, read by 12 engine configurations on a MacBook Pro M1 Max. 11 December 2026.</p>
+<div class="figs" id="figs"></div>
+<div class="chart">
+<h3>Character error rate per engine, raw capture → preprocessed capture</h3>
+<div class="legend"><span><i class="dot" style="background:var(--paper);border:2px solid var(--muted)"></i>raw capture</span><span><i class="dot" style="background:var(--mag)"></i>preprocessed, Yigdzin</span><span><i class="dot" style="background:var(--brown)"></i>preprocessed, other engines</span><span>Lower is better. Bold value: preprocessed.</span></div>
+<div id="dumbbell"></div>
+<div class="axis"><div></div><div><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div><div></div></div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+<div>
+<h2>Preprocessing is not optional</h2>
+<p>On raw captures Yigdzin averages 25% errors, all of it from two failure modes. Captures under about 300 px return <i>empty page</i> or loop, because the model was trained on whole pages and gets too few image tokens. Light text on a dark background also reads as <i>empty page</i>. Single lines sometimes come out twice.</p>
+<p>Two cheap steps fix almost all of it: invert when the mean brightness is dark, then upscale so text lines measure about 40 px and the image at least 180 px tall (Lanczos, at most ×4). Retina captures are left at ×1. The other engines are scored on the same preprocessed images, which helps them much less.</p>
+</div>
+<div>
+<h2>The llama.cpp port matches the reference</h2>
+<p>Converted to GGUF and run by a patched <code>llama-server</code>, Yigdzin scores 3.9% in both Q8 and Q4, against 4.0% for the transformers reference, while running 15 times faster: 0.64 s per capture on the Mac GPU, about 3.4 s on CPU alone. Q4 loses nothing.</p>
+<p>The patch matters. The model was trained with <i>sequential</i> image-token positions, and stock llama.cpp uses the grid layout. Unpatched, the error rate rises to 6.3%, and to 11% on dbu med and mantras. The fix is 15 lines in <code>tools/mtmd/mtmd.cpp</code>, enabled here by an environment variable.</p>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>Where each engine stands</h2>
+<p class="note">Mean character error rate on the preprocessed captures, by kind of capture. Random syllables are a control: real syllables in a meaningless order, so nothing can be recited from training.</p>
+<div class="scroll"><table id="cats"></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Four captures, three engines</h2>
+<p class="note">Wrong characters are highlighted; a red caret marks something left out. The images are the captures before preprocessing.</p>
+<div class="ex" id="examples"></div>
+</div></section>
+
+<section class="band alt"><div class="wrap cols">
+<div>
+<h2>Yigdzin holds across fonts; Tesseract does not read dbu med</h2>
+<p class="note">Mean error rate per font, preprocessed, over its prose, mantra and screen-variant captures.</p>
+<div class="scroll"><table id="fonts"></table></div>
+</div>
+<div>
+<h2>What Yigdzin still gets wrong</h2>
+<p>Prose is almost perfect. The remaining errors are mostly Sanskrit marks that are rare in Tibetan text:</p>
+<div class="err">
+<div><span class="bo">ྃ → ཾ</span><br>nada read as anusvara (9 times), as in ཧཱུྃ</div>
+<div><span class="bo">྄ → ∅</span><br>halanta dropped (12), as in ཏུན྄ and ཕཊ྄</div>
+<div><span class="bo">ཻ ྀ → ི</span><br>ai and reversed i read as plain i</div>
+<div><span class="bo">ཿ → ༔</span><br>visarga read as gter tsheg</div>
+<div><span class="bo">ཧྐྵྨླྰྻཱྃ</span><br>the Kalachakra monogram, reduced to ཾ</div>
+</div>
+<p>Two single lines out of 26 are still duplicated or extended after preprocessing (Tibetan Machine Uni, Yagpo), which is why Yagpo ranks last. Two post-filters were tried, one cutting the output to the detected line count and one dropping lines that repeat an earlier start; both did more harm than good on mantras and dbu med and were dropped.</p>
+<h2 style="margin-top:22px">Speed and footprint</h2>
+<div class="scroll"><table>
+<tr><th>Configuration</th><th>Per capture</th><th>Peak memory</th></tr>
+<tr class="y"><td>llama.cpp Q4, Mac GPU</td><td>0.64 s</td><td>2.6 GB</td></tr>
+<tr class="y"><td>llama.cpp Q8, Mac GPU</td><td>0.69 s</td><td>2.8 GB</td></tr>
+<tr class="y"><td>llama.cpp Q4, CPU only</td><td>3.4 s</td><td>1.9 GB</td></tr>
+<tr class="y"><td>llama.cpp Q8, CPU only</td><td>2.9 s</td><td>2.2 GB</td></tr>
+<tr><td>transformers, Mac GPU</td><td>9.9 s</td><td>n/a</td></tr>
+<tr><td>Tesseract</td><td>0.1 s</td><td>small</td></tr>
+<tr><td>BDRC OCR app, CPU</td><td>1.1–1.3 s</td><td>small</td></tr>
+</table></div>
+<p class="note" style="margin-top:8px">Download for the llama.cpp route: 224 MB text model (Q4) plus 880 MB vision encoder (f16, not yet quantized), about 1.1 GB. The server loads in 0.5–1 s from a warm disk cache, so unloading after idle costs about a second on the next capture. CPU timings are on a 10-core M1 Max; an ordinary Windows or Linux laptop will be slower and has not been measured.</p>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+<div>
+<h2>What this decides for the app</h2>
+<ul>
+<li>Run Yigdzin through llama.cpp in Q4 with the sequential-position patch. The patch has to be carried in a fork or sent upstream, ideally as a flag stored in the GGUF file rather than an environment variable.</li>
+<li>Preprocess every capture: invert dark captures, upscale small ones. It is a few lines of code and the main reason the results are good.</li>
+<li>Start the server on the first capture and stop it after a few idle minutes; reloading takes about a second.</li>
+<li>Still open: duplicated single lines, the Sanskrit marks above, quantizing the 880 MB vision encoder, and Vulkan and CPU speed on Windows and Linux.</li>
+</ul>
+</div>
+<div>
+<h2>How it was measured</h2>
+<ul>
+<li>Captures were drawn with Pillow and HarfBuzz from 26 installed Tibetan fonts: one prose line, three prose lines and three mantra lines per font, plus dark mode, Retina 2×, 15 px and tinted-page variants on six fonts, and a random-syllable control at 1× and 2×. Every mantra render was checked by eye; Arial Unicode and 4 other renders with broken stacks or empty boxes were excluded.</li>
+<li>Character error rate is the edit distance over the length of the true text, after Unicode NFD normalisation and with whitespace and line breaks ignored, capped at 100%.</li>
+<li>Prose came from BDRC volumes the model may have seen in training. The random-syllable control scores 0.2–0.5%, so the results are not memory.</li>
+<li>Tesseract ran with <code>--psm 6</code>. The BDRC OCR app ran headless with its v0.1 models and default settings, on CPU. On raw captures its line detector found nothing in 51 of 98 images.</li>
+<li>One machine, one run per engine, greedy decoding with the production DRY settings. Rendering with HarfBuzz is close to, but not identical with, what a browser or macOS draws.</li>
+</ul>
+</div>
+</div></section>
+
+<script>
+{
+const D=/*DATA*/null;
+const pct=v=>v==null?'–':(v*100).toFixed(v<0.1?1:0)+'%';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const E=Object.fromEntries(D.engines.map(e=>[e.key,e]));
+const q4=E['llama_Q4_K_M_seq_ngl99_mmf16'],tb=E['tess-bod-best'],ref=E['hf_mps'];
+document.getElementById('figs').innerHTML=[
+ ['y',pct(q4.prep),'errors, Yigdzin Q4 on preprocessed captures'],
+ ['y',Math.round(q4.under2*100)+'%','of captures read with under 2% errors'],
+ ['y',q4.s.toFixed(2)+' s','per capture on the Mac GPU, 3.4 s on CPU'],
+ ['',pct(tb.prep),'errors, best Tesseract on the same captures'],
+ ['','1.1 GB','to download for the llama.cpp route']
+].map(([c,b,s])=>`<div class="fig1 ${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+document.getElementById('dumbbell').innerHTML=D.engines.map(e=>{
+ const col=e.group==='yig'?'var(--mag)':e.group==='yig2'?'color-mix(in srgb,var(--mag) 45%,white)':'var(--brown)';
+ const p=e.prep*100,r=e.raw==null?null:e.raw*100;
+ const seg=r==null?'':`<div class="seg" style="left:${Math.min(p,r)}%;width:${Math.abs(r-p)}%"></div><div class="pt raw" style="left:${r}%" title="raw ${pct(e.raw)}"></div>`;
+ return `<div class="row"><div class="nm">${esc(e.label)}</div><div class="track">${seg}<div class="pt" style="left:${p}%;background:${col}" title="preprocessed ${pct(e.prep)}"></div></div><div class="val">${pct(e.prep)}</div></div>`;
+}).join('');
+const heat=v=>v==null?'':`background:color-mix(in srgb,var(--bad) ${Math.round(Math.min(1,v)*70)}%,var(--paper))`;
+const CL={prose:'Prose',mantra:'Mantras',uchen:'dbu can',umed:'dbu med',small15px:'15 px text',dark:'Dark mode',retina2x:'Retina 2×',random3:'Random syllables'};
+const pick=['llama_Q4_K_M_seq_ngl99_mmf16','llama_Q8_0_seq_ngl99_mmf16','hf_mps','llama_Q8_0_grid_ngl99_mmf16','tess-bod-best','tess-bdrc-uchen','bdrc_Modern','bdrc_Woodblock-Stacks','bdrc_Ume_Druma'];
+document.getElementById('cats').innerHTML=`<tr><th>Engine</th><th>All</th><th>Perfect</th>${D.cats.map(c=>`<th>${CL[c]}</th>`).join('')}</tr>`+pick.map(k=>{const e=E[k];
+ return `<tr class="${e.group==='yig'?'y':''}"><td>${esc(e.label)}</td><td style="${heat(e.prep)}"><b>${pct(e.prep)}</b></td><td>${Math.round(e.perfect*100)}%</td>${D.cats.map(c=>`<td style="${heat(e.cats[c])}">${pct(e.cats[c])}</td>`).join('')}</tr>`}).join('');
+document.getElementById('fonts').innerHTML=`<tr><th>Font</th><th>Script</th><th>Yigdzin Q4</th><th>Tesseract</th><th>BDRC Modern</th></tr>`+D.fonts.map(f=>
+ `<tr><td>${esc(f.font)}</td><td>${esc(f.script)}</td>${['llama_Q4_K_M_seq_ngl99_mmf16','tess-bod-best','bdrc_Modern'].map(k=>`<td style="${heat(f[k])}">${pct(f[k])}</td>`).join('')}</tr>`).join('');
+document.getElementById('examples').innerHTML=D.examples.map(x=>`<div class="card"><h3>${esc(x.caption)}</h3><img src="${x.img}" alt="${esc(x.caption)}">
+ <div class="out"><div class="lab"><span>True text</span></div><div class="bo">${x.truth}</div></div>
+ ${x.outs.map(o=>`<div class="out"><div class="lab"><span>${esc(o.label)}</span><b>${pct(o.cer)}</b></div><div class="bo">${o.html}</div></div>`).join('')}</div>`).join('');
+}
+</script>

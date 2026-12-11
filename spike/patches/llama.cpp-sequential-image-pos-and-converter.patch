@@ -1,0 +1,53 @@
+diff --git a/conversion/ernie.py b/conversion/ernie.py
+index 3c4226a..4bb9de0 100644
+--- a/conversion/ernie.py
++++ b/conversion/ernie.py
+@@ -173,8 +173,9 @@ class PaddleOCRVisionModel(MmprojModel):
+     def __init__(self, *args, **kwargs):
+         super().__init__(*args, **kwargs)
+         assert self.hparams_vision is not None
+-        self.min_pixels = self.preprocessor_config["min_pixels"]
+-        self.max_pixels = self.preprocessor_config["max_pixels"]
++        size = self.preprocessor_config.get("size", {})
++        self.min_pixels = self.preprocessor_config.get("min_pixels", size.get("shortest_edge"))
++        self.max_pixels = self.preprocessor_config.get("max_pixels", size.get("longest_edge"))
+         self.hparams_vision["image_size"] = int(math.sqrt(self.max_pixels))
+ 
+     def set_gguf_parameters(self):
+diff --git a/tools/mtmd/mtmd.cpp b/tools/mtmd/mtmd.cpp
+index ca078b5..6766034 100644
+--- a/tools/mtmd/mtmd.cpp
++++ b/tools/mtmd/mtmd.cpp
+@@ -5283,11 +5283,21 @@ static mtmd_decoder_pos mtmd_canvas_decoder_pos(const mtmd_image_tokens * image_
+     GGML_ABORT("token index out of range");
+ }
+ 
++// Spike: serve PaddleOCR-VL checkpoints trained in the "sequential" image-token regime
++// (1-D positions for image tokens, as HF with mm_token_type_ids zeroed).
++static bool mtmd_sequential_image_pos() {
++    static const bool on = [] { const char * v = getenv("MTMD_SEQUENTIAL_IMAGE_POS"); return v && v[0] == '1'; }();
++    return on;
++}
++
+ mtmd_decoder_pos mtmd_image_tokens_get_decoder_pos(const mtmd_image_tokens * image_tokens, llama_pos pos_0, size_t i) {
+     mtmd_decoder_pos pos;
+     switch (image_tokens->pos) {
+         case MTMD_POS_TYPE_MROPE:
+-            {
++            if (mtmd_sequential_image_pos()) {
++                pos.t = pos.x = pos.y = pos_0 + i;
++                pos.z = 0;
++            } else {
+                 pos.t = pos_0;
+                 pos.x = pos_0 + (i % image_tokens->nx);
+                 pos.y = pos_0 + (i / image_tokens->nx);
+@@ -5356,6 +5366,9 @@ const char * mtmd_image_tokens_get_id(const mtmd_image_tokens * image_tokens) {
+ llama_pos mtmd_image_tokens_get_n_pos(const mtmd_image_tokens * image_tokens) {
+     switch (image_tokens->pos) {
+         case MTMD_POS_TYPE_MROPE:
++            if (mtmd_sequential_image_pos()) {
++                return image_tokens->n_tokens();
++            }
+             return std::max(image_tokens->nx, image_tokens->ny);
+         case MTMD_POS_TYPE_NORMAL:
+             return image_tokens->n_tokens();

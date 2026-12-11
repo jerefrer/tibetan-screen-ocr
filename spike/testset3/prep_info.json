@@ -1,0 +1,722 @@
+{
+ "chogyal__dark": {
+  "inverted": true,
+  "line_px": 18,
+  "lines": 3,
+  "scale": 2.22
+ },
+ "chogyal__mantra3": {
+  "inverted": false,
+  "line_px": 21,
+  "lines": 3,
+  "scale": 1.9
+ },
+ "chogyal__prose1": {
+  "inverted": false,
+  "line_px": 22,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "chogyal__prose3": {
+  "inverted": false,
+  "line_px": 20,
+  "lines": 3,
+  "scale": 2.0
+ },
+ "chogyal__retina2x": {
+  "inverted": false,
+  "line_px": 36,
+  "lines": 3,
+  "scale": 1.11
+ },
+ "chogyal__small15px": {
+  "inverted": false,
+  "line_px": 11.5,
+  "lines": 4,
+  "scale": 3.48
+ },
+ "chogyal__tinted-mantra": {
+  "inverted": false,
+  "line_px": 19.0,
+  "lines": 2,
+  "scale": 2.11
+ },
+ "ddc-uchen__mantra3": {
+  "inverted": false,
+  "line_px": 42,
+  "lines": 3,
+  "scale": 1.04
+ },
+ "ddc-uchen__prose1": {
+  "inverted": false,
+  "line_px": 51,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "ddc-uchen__prose3": {
+  "inverted": false,
+  "line_px": 38,
+  "lines": 3,
+  "scale": 1.13
+ },
+ "jomolhari__dark": {
+  "inverted": true,
+  "line_px": 26,
+  "lines": 3,
+  "scale": 1.54
+ },
+ "jomolhari__mantra3": {
+  "inverted": false,
+  "line_px": 32,
+  "lines": 3,
+  "scale": 1.25
+ },
+ "jomolhari__prose1": {
+  "inverted": false,
+  "line_px": 41,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "jomolhari__prose3": {
+  "inverted": false,
+  "line_px": 30,
+  "lines": 3,
+  "scale": 1.33
+ },
+ "jomolhari__retina2x": {
+  "inverted": false,
+  "line_px": 56,
+  "lines": 3,
+  "scale": 1.0
+ },
+ "jomolhari__small15px": {
+  "inverted": false,
+  "line_px": 17.5,
+  "lines": 4,
+  "scale": 2.29
+ },
+ "jomolhari__tinted-mantra": {
+  "inverted": false,
+  "line_px": 27.0,
+  "lines": 2,
+  "scale": 1.73
+ },
+ "kailasa__dark": {
+  "inverted": true,
+  "line_px": 25,
+  "lines": 3,
+  "scale": 1.6
+ },
+ "kailasa__mantra3": {
+  "inverted": false,
+  "line_px": 30,
+  "lines": 3,
+  "scale": 1.33
+ },
+ "kailasa__prose1": {
+  "inverted": false,
+  "line_px": 40,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "kailasa__prose3": {
+  "inverted": false,
+  "line_px": 28,
+  "lines": 3,
+  "scale": 1.43
+ },
+ "kailasa__retina2x": {
+  "inverted": false,
+  "line_px": 38,
+  "lines": 3,
+  "scale": 1.05
+ },
+ "kailasa__small15px": {
+  "inverted": false,
+  "line_px": 17.5,
+  "lines": 4,
+  "scale": 2.29
+ },
+ "kokonor__mantra3": {
+  "inverted": false,
+  "line_px": 37,
+  "lines": 3,
+  "scale": 1.08
+ },
+ "kokonor__prose1": {
+  "inverted": false,
+  "line_px": 46,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "kokonor__prose3": {
+  "inverted": false,
+  "line_px": 30,
+  "lines": 3,
+  "scale": 1.33
+ },
+ "monlam-chouk__mantra3": {
+  "inverted": false,
+  "line_px": 96,
+  "lines": 1,
+  "scale": 1.04
+ },
+ "monlam-chouk__prose1": {
+  "inverted": false,
+  "line_px": 58,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-chouk__prose3": {
+  "inverted": false,
+  "line_px": 38,
+  "lines": 3,
+  "scale": 1.13
+ },
+ "monlam-choukmatik__mantra3": {
+  "inverted": false,
+  "line_px": 35,
+  "lines": 3,
+  "scale": 1.14
+ },
+ "monlam-choukmatik__prose1": {
+  "inverted": false,
+  "line_px": 47,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-choukmatik__prose3": {
+  "inverted": false,
+  "line_px": 35,
+  "lines": 3,
+  "scale": 1.14
+ },
+ "monlam-dutsa1__dark": {
+  "inverted": true,
+  "line_px": 58.5,
+  "lines": 2,
+  "scale": 1.24
+ },
+ "monlam-dutsa1__mantra3": {
+  "inverted": false,
+  "line_px": 145,
+  "lines": 1,
+  "scale": 1.04
+ },
+ "monlam-dutsa1__prose1": {
+  "inverted": false,
+  "line_px": 59,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-dutsa1__prose3": {
+  "inverted": false,
+  "line_px": 135,
+  "lines": 1,
+  "scale": 1.13
+ },
+ "monlam-dutsa1__retina2x": {
+  "inverted": false,
+  "line_px": 80,
+  "lines": 3,
+  "scale": 1.0
+ },
+ "monlam-dutsa1__small15px": {
+  "inverted": false,
+  "line_px": 42.5,
+  "lines": 2,
+  "scale": 1.43
+ },
+ "monlam-dutsa1__tinted-mantra": {
+  "inverted": false,
+  "line_px": 81,
+  "lines": 1,
+  "scale": 1.73
+ },
+ "monlam-dutsa2__mantra3": {
+  "inverted": false,
+  "line_px": 141,
+  "lines": 1,
+  "scale": 1.04
+ },
+ "monlam-dutsa2__prose1": {
+  "inverted": false,
+  "line_px": 61,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-dutsa2__prose3": {
+  "inverted": false,
+  "line_px": 36,
+  "lines": 3,
+  "scale": 1.13
+ },
+ "monlam-ouchan1__mantra3": {
+  "inverted": false,
+  "line_px": 36,
+  "lines": 3,
+  "scale": 1.11
+ },
+ "monlam-ouchan1__prose1": {
+  "inverted": false,
+  "line_px": 43,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-ouchan1__prose3": {
+  "inverted": false,
+  "line_px": 31,
+  "lines": 3,
+  "scale": 1.29
+ },
+ "monlam-ouchan2__dark": {
+  "inverted": true,
+  "line_px": 28,
+  "lines": 3,
+  "scale": 1.43
+ },
+ "monlam-ouchan2__mantra3": {
+  "inverted": false,
+  "line_px": 34,
+  "lines": 3,
+  "scale": 1.18
+ },
+ "monlam-ouchan2__prose1": {
+  "inverted": false,
+  "line_px": 31,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-ouchan2__prose3": {
+  "inverted": false,
+  "line_px": 31,
+  "lines": 3,
+  "scale": 1.29
+ },
+ "monlam-ouchan2__retina2x": {
+  "inverted": false,
+  "line_px": 57,
+  "lines": 3,
+  "scale": 1.0
+ },
+ "monlam-ouchan2__small15px": {
+  "inverted": false,
+  "line_px": 19.5,
+  "lines": 4,
+  "scale": 2.05
+ },
+ "monlam-ouchan2__tinted-mantra": {
+  "inverted": false,
+  "line_px": 31.5,
+  "lines": 2,
+  "scale": 1.73
+ },
+ "monlam-ouchan3__mantra3": {
+  "inverted": false,
+  "line_px": 42,
+  "lines": 3,
+  "scale": 1.04
+ },
+ "monlam-ouchan3__prose1": {
+  "inverted": false,
+  "line_px": 43,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-ouchan3__prose3": {
+  "inverted": false,
+  "line_px": 38,
+  "lines": 3,
+  "scale": 1.13
+ },
+ "monlam-ouchan4__mantra3": {
+  "inverted": false,
+  "line_px": 34,
+  "lines": 3,
+  "scale": 1.18
+ },
+ "monlam-ouchan4__prose1": {
+  "inverted": false,
+  "line_px": 45,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-ouchan4__prose3": {
+  "inverted": false,
+  "line_px": 30,
+  "lines": 3,
+  "scale": 1.33
+ },
+ "monlam-ouchan5__mantra3": {
+  "inverted": false,
+  "line_px": 94,
+  "lines": 1,
+  "scale": 1.04
+ },
+ "monlam-ouchan5__prose1": {
+  "inverted": false,
+  "line_px": 41,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-ouchan5__prose3": {
+  "inverted": false,
+  "line_px": 26,
+  "lines": 3,
+  "scale": 1.54
+ },
+ "monlam-paytsik__mantra3": {
+  "inverted": false,
+  "line_px": 32,
+  "lines": 3,
+  "scale": 1.25
+ },
+ "monlam-paytsik__prose1": {
+  "inverted": false,
+  "line_px": 38,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-paytsik__prose3": {
+  "inverted": false,
+  "line_px": 25,
+  "lines": 3,
+  "scale": 1.6
+ },
+ "monlam-sans__mantra3": {
+  "inverted": false,
+  "line_px": 37,
+  "lines": 3,
+  "scale": 1.08
+ },
+ "monlam-sans__prose1": {
+  "inverted": false,
+  "line_px": 45,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-sans__prose3": {
+  "inverted": false,
+  "line_px": 34,
+  "lines": 3,
+  "scale": 1.18
+ },
+ "monlam-tikrang__mantra3": {
+  "inverted": false,
+  "line_px": 44,
+  "lines": 3,
+  "scale": 1.04
+ },
+ "monlam-tikrang__prose1": {
+  "inverted": false,
+  "line_px": 54,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-tikrang__prose3": {
+  "inverted": false,
+  "line_px": 40,
+  "lines": 3,
+  "scale": 1.13
+ },
+ "monlam-tiktong__mantra3": {
+  "inverted": false,
+  "line_px": 44,
+  "lines": 3,
+  "scale": 1.04
+ },
+ "monlam-tiktong__prose1": {
+  "inverted": false,
+  "line_px": 51,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "monlam-tiktong__prose3": {
+  "inverted": false,
+  "line_px": 57.0,
+  "lines": 2,
+  "scale": 1.13
+ },
+ "sambhota-yigchung__prose1": {
+  "inverted": false,
+  "line_px": 63,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "sambhota-yigchung__prose3": {
+  "inverted": false,
+  "line_px": 136,
+  "lines": 1,
+  "scale": 1.13
+ },
+ "tib-us__mantra3": {
+  "inverted": false,
+  "line_px": 33,
+  "lines": 3,
+  "scale": 1.21
+ },
+ "tib-us__prose1": {
+  "inverted": false,
+  "line_px": 38,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "tib-us__prose3": {
+  "inverted": false,
+  "line_px": 23,
+  "lines": 3,
+  "scale": 1.74
+ },
+ "tmu-alpha__mantra3": {
+  "inverted": false,
+  "line_px": 39,
+  "lines": 3,
+  "scale": 1.04
+ },
+ "tmu-alpha__prose1": {
+  "inverted": false,
+  "line_px": 41,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "tmu-alpha__prose3": {
+  "inverted": false,
+  "line_px": 31,
+  "lines": 3,
+  "scale": 1.29
+ },
+ "tmu__dark": {
+  "inverted": true,
+  "line_px": 20,
+  "lines": 3,
+  "scale": 2.0
+ },
+ "tmu__mantra3": {
+  "inverted": false,
+  "line_px": 22,
+  "lines": 3,
+  "scale": 1.82
+ },
+ "tmu__prose1": {
+  "inverted": false,
+  "line_px": 24,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "tmu__prose3": {
+  "inverted": false,
+  "line_px": 22,
+  "lines": 3,
+  "scale": 1.82
+ },
+ "tmu__retina2x": {
+  "inverted": false,
+  "line_px": 38,
+  "lines": 3,
+  "scale": 1.05
+ },
+ "tmu__small15px": {
+  "inverted": false,
+  "line_px": 12.5,
+  "lines": 4,
+  "scale": 3.2
+ },
+ "tmu__tinted-mantra": {
+  "inverted": false,
+  "line_px": 18.0,
+  "lines": 2,
+  "scale": 2.22
+ },
+ "uchen05__prose1": {
+  "inverted": false,
+  "line_px": 23,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "uchen05__prose3": {
+  "inverted": false,
+  "line_px": 19,
+  "lines": 3,
+  "scale": 2.11
+ },
+ "yagpo-sambhota__prose1": {
+  "inverted": false,
+  "line_px": 49,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "yagpo-sambhota__prose3": {
+  "inverted": false,
+  "line_px": 37,
+  "lines": 3,
+  "scale": 1.13
+ },
+ "yagpo__mantra3": {
+  "inverted": false,
+  "line_px": 43,
+  "lines": 3,
+  "scale": 1.04
+ },
+ "yagpo__prose1": {
+  "inverted": false,
+  "line_px": 47,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "yagpo__prose3": {
+  "inverted": false,
+  "line_px": 39,
+  "lines": 3,
+  "scale": 1.13
+ },
+ "youtso__mantra3": {
+  "inverted": false,
+  "line_px": 35,
+  "lines": 3,
+  "scale": 1.14
+ },
+ "youtso__prose1": {
+  "inverted": false,
+  "line_px": 37,
+  "lines": 1,
+  "scale": 1.96
+ },
+ "youtso__prose3": {
+  "inverted": false,
+  "line_px": 30,
+  "lines": 3,
+  "scale": 1.33
+ },
+ "chogyal__dark-inverted": {
+  "inverted": false,
+  "line_px": 18,
+  "lines": 3,
+  "scale": 2.22
+ },
+ "chogyal__random3-retina2x": {
+  "inverted": false,
+  "line_px": 49,
+  "lines": 3,
+  "scale": 1.0
+ },
+ "chogyal__random3": {
+  "inverted": false,
+  "line_px": 23,
+  "lines": 3,
+  "scale": 1.74
+ },
+ "ddc-uchen__random3-retina2x": {
+  "inverted": false,
+  "line_px": 52,
+  "lines": 3,
+  "scale": 1.0
+ },
+ "ddc-uchen__random3": {
+  "inverted": false,
+  "line_px": 35,
+  "lines": 3,
+  "scale": 1.14
+ },
+ "jomolhari__dark-inverted": {
+  "inverted": false,
+  "line_px": 26,
+  "lines": 3,
+  "scale": 1.54
+ },
+ "jomolhari__random3-retina2x": {
+  "inverted": false,
+  "line_px": 60,
+  "lines": 3,
+  "scale": 1.0
+ },
+ "jomolhari__random3": {
+  "inverted": false,
+  "line_px": 29,
+  "lines": 3,
+  "scale": 1.38
+ },
+ "kailasa__dark-inverted": {
+  "inverted": false,
+  "line_px": 25,
+  "lines": 3,
+  "scale": 1.6
+ },
+ "kailasa__random3-retina2x": {
+  "inverted": false,
+  "line_px": 38,
+  "lines": 3,
+  "scale": 1.05
+ },
+ "kailasa__random3": {
+  "inverted": false,
+  "line_px": 26,
+  "lines": 3,
+  "scale": 1.54
+ },
+ "monlam-dutsa1__dark-inverted": {
+  "inverted": false,
+  "line_px": 58.5,
+  "lines": 2,
+  "scale": 1.24
+ },
+ "monlam-dutsa1__random3-retina2x": {
+  "inverted": false,
+  "line_px": 87,
+  "lines": 3,
+  "scale": 1.0
+ },
+ "monlam-dutsa1__random3": {
+  "inverted": false,
+  "line_px": 66.0,
+  "lines": 2,
+  "scale": 1.13
+ },
+ "monlam-ouchan2__dark-inverted": {
+  "inverted": false,
+  "line_px": 28,
+  "lines": 3,
+  "scale": 1.43
+ },
+ "monlam-ouchan2__random3-retina2x": {
+  "inverted": false,
+  "line_px": 61,
+  "lines": 3,
+  "scale": 1.0
+ },
+ "monlam-ouchan2__random3": {
+  "inverted": false,
+  "line_px": 30,
+  "lines": 3,
+  "scale": 1.33
+ },
+ "tmu__dark-inverted": {
+  "inverted": false,
+  "line_px": 20,
+  "lines": 3,
+  "scale": 2.0
+ },
+ "tmu__random3-retina2x": {
+  "inverted": false,
+  "line_px": 41,
+  "lines": 3,
+  "scale": 1.0
+ },
+ "tmu__random3": {
+  "inverted": false,
+  "line_px": 20,
+  "lines": 3,
+  "scale": 2.0
+ },
+ "youtso__random3-retina2x": {
+  "inverted": false,
+  "line_px": 56,
+  "lines": 3,
+  "scale": 1.0
+ },
+ "youtso__random3": {
+  "inverted": false,
+  "line_px": 28,
+  "lines": 3,
+  "scale": 1.43
+ }
+}
