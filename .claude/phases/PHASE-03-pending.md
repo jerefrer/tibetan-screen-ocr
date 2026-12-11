@@ -13,6 +13,8 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - [ ] Portable server builds for the remaining triples: `GGML_NATIVE=OFF` with an explicit CPU baseline per triple; real cross-compilation for `x86_64-apple-darwin`
 - [ ] Linux: pass the server's API key outside the command line (visible in `/proc`)
 - [ ] Intel Mac bundle signed and notarised with the Phase 2 secrets
+- [ ] Settings window skins over the shared markup: Windows 11 Fluent (navigation on the left, one card per setting) and GNOME/Adwaita on Linux (view switcher in the header bar, boxed lists), per the canvas https://claude.ai/artifact/1mhV2nZEQV9xjS2U9HoAeJ (artboards C and E)
+- [ ] Feedback sounds off macOS: a player instead of `afplay`, the OS sound list (Windows Media sounds, freedesktop sound theme) instead of `/System/Library/Sounds`, and a duration check for custom sounds instead of `afinfo`
 
 ## Acceptance Criteria
 - Bundles build in CI for all four triples

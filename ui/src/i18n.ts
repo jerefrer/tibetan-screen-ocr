@@ -1,7 +1,13 @@
 // Shared by every window: the Tauri bridge and the UI strings from the `locale` command.
 
 export interface TauriGlobal {
-  core: { invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> };
+  core: {
+    invoke<T = unknown>(
+      cmd: string,
+      args?: Record<string, unknown> | Uint8Array,
+      options?: { headers: Record<string, string> },
+    ): Promise<T>;
+  };
   event: {
     listen<T>(name: string, handler: (event: { payload: T }) => void): Promise<() => void>;
   };
@@ -16,6 +22,10 @@ declare global {
 
 export const invoke = <T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
   window.__TAURI__.core.invoke<T>(cmd, args);
+
+/// Send `bytes` as the raw request body, with `headers`; the command reads them from its `Request`.
+export const invokeRaw = <T = unknown>(cmd: string, bytes: Uint8Array, headers: Record<string, string>): Promise<T> =>
+  window.__TAURI__.core.invoke<T>(cmd, bytes, { headers });
 
 export const listen = <T>(name: string, handler: (payload: T) => void): Promise<() => void> =>
   window.__TAURI__.event.listen<T>(name, (e) => handler(e.payload));

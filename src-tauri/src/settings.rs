@@ -48,6 +48,21 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    /// These settings without the sound `id`: an event that used it falls back to its default sound.
+    pub fn without_sound(&self, id: &str) -> Settings {
+        let defaults = Settings::default();
+        let mut s = self.clone();
+        if s.success_sound.as_deref() == Some(id) {
+            s.success_sound = defaults.success_sound;
+        }
+        if s.failure_sound.as_deref() == Some(id) {
+            s.failure_sound = defaults.failure_sound;
+        }
+        s
+    }
+}
+
 /// Idle timeout choices offered in the settings window; anything else in a file is not trusted.
 pub const IDLE_CHOICES: [Option<u32>; 5] = [Some(1), Some(5), Some(10), Some(30), None];
 
@@ -83,6 +98,28 @@ pub fn save(path: &Path, s: &Settings) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn should_fall_back_to_default_sounds_when_the_sound_in_use_is_removed() {
+        let s = Settings {
+            success_sound: Some("custom:ding.wav".into()),
+            failure_sound: Some("custom:ding.wav".into()),
+            ..Settings::default()
+        };
+        let after = s.without_sound("custom:ding.wav");
+        assert_eq!(after.success_sound, Settings::default().success_sound);
+        assert_eq!(after.failure_sound, Settings::default().failure_sound);
+    }
+
+    #[test]
+    fn should_keep_other_sounds_when_an_unused_sound_is_removed() {
+        let s = Settings {
+            success_sound: Some("custom:ding.wav".into()),
+            failure_sound: None,
+            ..Settings::default()
+        };
+        assert_eq!(s.without_sound("custom:other.wav"), s);
+    }
 
     #[test]
     fn should_return_defaults_when_file_missing() {

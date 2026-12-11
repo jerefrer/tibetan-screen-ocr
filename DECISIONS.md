@@ -220,3 +220,12 @@
 **Revisit if:** The app ships on another OS (the WAV files are portable, `afplay` is not).
 
 ---
+
+## 2026-12-11 — Settings window: System Settings layout, clickable sounds, custom sounds
+**Chosen:** User decision, from a canvas of five rendered styles (https://claude.ai/artifact/1mhV2nZEQV9xjS2U9HoAeJ): on macOS, a System Settings window: a sidebar of five sections (General, Capture, Feedback, Engine, Model) with coloured tiles, one section shown at a time, the traffic lights over the sidebar (overlay title bar), 760x600 points. Feedback uses two switches (notification, sound; the last one on cannot be turned off) mapped onto the existing `feedback` setting, and one radio group of sound buttons per event: a click plays the sound and picks it. Users add their own sounds ("Custom sound…"): AIFF, WAV, MP3, M4A or CAF, at most 5 MB and 5 seconds (measured with `afinfo`, which also rejects files that are not audio), copied into `<app data>/sounds/` under a sanitised, unique name, with the id `custom:<file name>`; they appear in both lists and are removed with a × shown on hover or focus. Removing a sound in use puts that event back on its default. The bundled `app:pop` is labelled "Bubble", since macOS has its own "Pop". On Windows the Fluent style (artboard C) and on Linux the GNOME/Adwaita style (artboard E) come in Phase 3 as stylesheets over the same markup.
+**Alternatives:** Toolbar tabs (macOS 26 style, A); one branded look on every OS (D); keeping pop-up menus with a Play button; a file-picker plugin (`tauri-plugin-dialog`) instead of an `<input type="file">` whose bytes are sent as a raw IPC body.
+**Why:** Jérémy picked B and asked to try sounds without a pop-up menu and to add his own. Native styles per OS because a settings window is where a web-based app looks most foreign; one markup keeps the logic and tests single. The raw IPC body avoids a new plugin and lets Rust do every check on the bytes it writes.
+**Trade-offs:** About 18 buttons per list on macOS (two lists fit the window without scrolling today; a Mac with many more system sounds would scroll the pane). The sidebar has no search field (five sections). Custom sounds are checked with `afinfo`, so the import is macOS-only until Phase 3.
+**Revisit if:** The sound lists grow past the window, or users want to manage many custom sounds.
+
+---

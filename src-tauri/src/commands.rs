@@ -13,9 +13,10 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use crate::app::{AppState, idle_timeout};
 use crate::applog;
 use crate::capture::{has_screen_recording, request_screen_recording};
+use crate::custom_sounds::{self, ImportError};
 use crate::download::{Downloads, Progress, State as DownloadState, manifest_url};
 use crate::feedback::{self, Sound};
-use crate::locale::t;
+use crate::locale::{t, t_with};
 use crate::settings::{self, IDLE_CHOICES, Settings};
 use crate::tray::TrayItems;
 
@@ -270,6 +271,63 @@ pub fn open_repository() -> Result<(), String> {
 #[tauri::command]
 pub fn list_sounds() -> Vec<Sound> {
     feedback::list_sounds(&feedback::installed_roots(), &|key| t(key))
+}
+
+/// Import the sound file the settings window read. The body is the file's bytes; the `x-file-name` header
+/// its original name, `encodeURIComponent`-encoded. The new sound is returned so the window can select it.
+#[tauri::command]
+pub fn add_custom_sound(request: tauri::ipc::Request<'_>) -> Result<Sound, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(t_with("sound.import_failed", &[("message", "expected the file bytes")]));
+    };
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(custom_sounds::percent_decode)
+        .unwrap_or_default();
+    let result = custom_sounds::import(
+        feedback::custom_sounds_dir(),
+        &name,
+        bytes,
+        custom_sounds::afinfo_duration,
+    );
+    match result {
+        Ok(file) => {
+            applog::log(&format!("sounds: imported a custom sound ({} bytes)", bytes.len()));
+            Ok(feedback::custom_sound(&file))
+        }
+        Err(e) => {
+            applog::log(&format!("sounds: import refused: {e:?}"));
+            Err(import_message(&e))
+        }
+    }
+}
+
+/// What the settings window shows for a refused import.
+fn import_message(e: &ImportError) -> String {
+    match e {
+        ImportError::UnsupportedFormat => t("sound.import_format"),
+        ImportError::TooLarge => t("sound.import_too_large"),
+        ImportError::TooLong { seconds } => t_with("sound.import_too_long", &[("seconds", &format!("{seconds:.1}"))]),
+        ImportError::NotAudio => t("sound.import_not_audio"),
+        ImportError::Io(message) => t_with("sound.import_failed", &[("message", message)]),
+    }
+}
+
+/// Delete a custom sound. An event that used it falls back to its default sound; the settings in force
+/// afterwards are returned (and sent to every window).
+#[tauri::command]
+pub fn remove_custom_sound(app: AppHandle, state: State<AppState>, id: String) -> Result<Settings, String> {
+    custom_sounds::remove(feedback::custom_sounds_dir(), &id)?;
+    let next = state.settings().without_sound(&id);
+    if next != *state.settings() {
+        settings::save(&state.path, &next).map_err(|e| e.to_string())?;
+        *state.settings() = next.clone();
+        let _ = app.emit("settings-changed", &next);
+    }
+    applog::log("sounds: removed a custom sound");
+    Ok(next)
 }
 
 /// Play a sound from the settings window. An unknown id plays nothing.

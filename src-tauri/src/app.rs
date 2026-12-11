@@ -263,12 +263,15 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::open_repository,
             commands::list_sounds,
             commands::preview_sound,
+            commands::add_custom_sound,
+            commands::remove_custom_sound,
         ])
         .setup(move |app| {
             app.set_activation_policy(ActivationPolicy::Accessory);
             let handle = app.handle().clone();
             applog::log(&format!("app: started, version {}", handle.package_info().version));
             feedback::set_app_sounds_dir(app.path().resource_dir()?.join("sounds"));
+            feedback::set_custom_sounds_dir(app.path().app_data_dir()?.join("sounds"));
             let path = app.path().app_config_dir()?.join("settings.json");
             let loaded = settings::load(&path);
             app.manage(new_supervisor(&handle, idle_timeout(loaded.idle_minutes)));

@@ -2,6 +2,7 @@ mod app;
 mod applog;
 mod capture;
 mod commands;
+mod custom_sounds;
 mod download;
 mod feedback;
 mod flow;

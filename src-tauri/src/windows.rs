@@ -41,7 +41,7 @@ impl Window {
     fn size(self) -> (f64, f64) {
         match self {
             Window::FirstRun => (520.0, 560.0),
-            Window::Settings => (560.0, 720.0),
+            Window::Settings => (760.0, 600.0),
             Window::About => (460.0, 600.0),
         }
     }
@@ -58,15 +58,24 @@ pub fn open(app: &AppHandle, which: Window) {
             return;
         }
         let (width, height) = which.size();
-        let built = WebviewWindowBuilder::new(&handle, which.label(), WebviewUrl::App(which.page().into()))
+        let builder = WebviewWindowBuilder::new(&handle, which.label(), WebviewUrl::App(which.page().into()))
             .title(which.title())
             .inner_size(width, height)
             .resizable(false)
             .maximizable(false)
             .minimizable(false)
             .center()
-            .focused(true)
-            .build();
+            .focused(true);
+        // Settings looks like System Settings: no title bar, the traffic lights over the sidebar.
+        #[cfg(target_os = "macos")]
+        let builder = match which {
+            Window::Settings => builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(20.0, 22.0)),
+            _ => builder,
+        };
+        let built = builder.build();
         match built {
             // A tray-only app is not frontmost by itself; without this the window opens behind others.
             Ok(w) => {

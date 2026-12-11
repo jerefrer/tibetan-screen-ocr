@@ -5,108 +5,144 @@
 <title>Tibetan Screen OCR</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<h2 class="group-title" data-i18n="settings.section_capture"></h2>
-<div class="group">
-  <div class="row">
-    <div class="row-text">
-      <label for="shortcut" data-i18n="settings.shortcut"></label>
-      <span class="help" data-i18n="settings.shortcut_hint"></span>
-    </div>
-    <input id="shortcut" class="keys" type="text" readonly>
-  </div>
-  <div class="row">
-    <div class="row-text"><label for="format" data-i18n="settings.format"></label></div>
-    <select id="format">
-      <option value="unicode" data-i18n="settings.format_unicode"></option>
-      <option value="wylie" data-i18n="settings.format_wylie"></option>
-    </select>
-  </div>
-  <div class="row">
-    <div class="row-text">
-      <label for="keep-lines" data-i18n="settings.keep_lines"></label>
-      <span class="help" data-i18n="settings.keep_lines_hint"></span>
-    </div>
-    <span class="switch"><input id="keep-lines" type="checkbox"><span></span></span>
-  </div>
-</div>
+<body class="settings">
+<aside class="sidebar" data-tauri-drag-region>
+  <nav class="nav" aria-label="Settings">
+    <button type="button" class="nav-item" data-pane="general">
+      <span class="tile tile-grey"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>
+      <span data-i18n="settings.section_general"></span>
+    </button>
+    <button type="button" class="nav-item" data-pane="capture">
+      <span class="tile tile-blue"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></span>
+      <span data-i18n="settings.section_capture"></span>
+    </button>
+    <button type="button" class="nav-item" data-pane="feedback">
+      <span class="tile tile-red"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></span>
+      <span data-i18n="settings.section_feedback"></span>
+    </button>
+    <button type="button" class="nav-item" data-pane="engine">
+      <span class="tile tile-indigo"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9.5 2.5v3.5M14.5 2.5v3.5M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/></svg></span>
+      <span data-i18n="settings.section_engine"></span>
+    </button>
+    <button type="button" class="nav-item" data-pane="model">
+      <span class="tile tile-green"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
+      <span data-i18n="settings.section_model"></span>
+    </button>
+  </nav>
+  <p id="version" class="sidebar-foot"></p>
+</aside>
 
-<h2 class="group-title" data-i18n="settings.section_feedback"></h2>
-<div class="group">
-  <div class="row">
-    <div class="row-text"><label for="feedback" data-i18n="settings.feedback"></label></div>
-    <select id="feedback">
-      <option value="notification" data-i18n="settings.feedback_notification"></option>
-      <option value="sound" data-i18n="settings.feedback_sound"></option>
-      <option value="both" data-i18n="settings.feedback_both"></option>
-    </select>
-  </div>
-  <div class="row">
-    <div class="row-text"><label for="success-sound" data-i18n="settings.success_sound"></label></div>
-    <div class="controls">
-      <select id="success-sound"></select>
-      <button id="play-success" data-i18n="settings.sound_play"></button>
+<main class="content">
+  <section class="pane" id="pane-general" aria-labelledby="h-general" hidden>
+    <h1 id="h-general" data-tauri-drag-region data-i18n="settings.section_general"></h1>
+    <div class="group">
+      <div class="row">
+        <div class="row-text"><label for="start-at-login" data-i18n="settings.start_at_login"></label></div>
+        <span class="switch"><input id="start-at-login" type="checkbox"><span></span></span>
+      </div>
+      <div class="row">
+        <div class="row-text"><label for="check-updates" data-i18n="settings.check_updates"></label></div>
+        <span class="switch"><input id="check-updates" type="checkbox"><span></span></span>
+      </div>
     </div>
-  </div>
-  <div class="row">
-    <div class="row-text">
-      <label for="failure-sound" data-i18n="settings.failure_sound"></label>
-      <span class="help" data-i18n="settings.failure_sound_hint"></span>
-    </div>
-    <div class="controls">
-      <select id="failure-sound"></select>
-      <button id="play-failure" data-i18n="settings.sound_play"></button>
-    </div>
-  </div>
-</div>
+  </section>
 
-<h2 class="group-title" data-i18n="settings.section_engine"></h2>
-<div class="group">
-  <div class="row">
-    <div class="row-text">
-      <label for="idle" data-i18n="settings.idle"></label>
-      <span class="help" data-i18n="settings.idle_hint"></span>
+  <section class="pane" id="pane-capture" aria-labelledby="h-capture" hidden>
+    <h1 id="h-capture" data-tauri-drag-region data-i18n="settings.section_capture"></h1>
+    <div class="group">
+      <div class="row">
+        <div class="row-text">
+          <label for="shortcut" data-i18n="settings.shortcut"></label>
+          <span class="help" data-i18n="settings.shortcut_hint"></span>
+        </div>
+        <input id="shortcut" class="keys" type="text" readonly>
+      </div>
+      <div class="row">
+        <div class="row-text"><label for="format" data-i18n="settings.format"></label></div>
+        <select id="format">
+          <option value="unicode" data-i18n="settings.format_unicode"></option>
+          <option value="wylie" data-i18n="settings.format_wylie"></option>
+        </select>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <label for="keep-lines" data-i18n="settings.keep_lines"></label>
+          <span class="help" data-i18n="settings.keep_lines_hint"></span>
+        </div>
+        <span class="switch"><input id="keep-lines" type="checkbox"><span></span></span>
+      </div>
     </div>
-    <select id="idle">
-      <option value="1" data-i18n="settings.idle_1"></option>
-      <option value="5" data-i18n="settings.idle_5"></option>
-      <option value="10" data-i18n="settings.idle_10"></option>
-      <option value="30" data-i18n="settings.idle_30"></option>
-      <option value="never" data-i18n="settings.idle_never"></option>
-    </select>
-  </div>
-</div>
+  </section>
 
-<h2 class="group-title" data-i18n="settings.section_general"></h2>
-<div class="group">
-  <div class="row">
-    <div class="row-text"><label for="start-at-login" data-i18n="settings.start_at_login"></label></div>
-    <span class="switch"><input id="start-at-login" type="checkbox"><span></span></span>
-  </div>
-  <div class="row">
-    <div class="row-text"><label for="check-updates" data-i18n="settings.check_updates"></label></div>
-    <span class="switch"><input id="check-updates" type="checkbox"><span></span></span>
-  </div>
-</div>
-
-<h2 class="group-title" data-i18n="settings.model_heading"></h2>
-<div class="group">
-  <div class="row">
-    <div class="row-text">
-      <span id="model-version"></span>
-      <span id="model-size" class="help"></span>
-      <span id="model-path" class="help path"></span>
-      <progress id="bar" max="1" value="0" hidden></progress>
-      <span id="model-status" class="help" hidden></span>
+  <section class="pane" id="pane-feedback" aria-labelledby="h-feedback" hidden>
+    <h1 id="h-feedback" data-tauri-drag-region data-i18n="settings.section_feedback"></h1>
+    <div class="group">
+      <div class="row">
+        <div class="row-text"><label for="notify" data-i18n="settings.show_notification"></label></div>
+        <span class="switch"><input id="notify" type="checkbox"><span></span></span>
+      </div>
+      <div class="row">
+        <div class="row-text"><label for="sound" data-i18n="settings.play_sound"></label></div>
+        <span class="switch"><input id="sound" type="checkbox"><span></span></span>
+      </div>
     </div>
-    <div class="controls">
-      <button id="pause" hidden data-i18n="first_run.pause"></button>
-      <button id="redownload" data-i18n="settings.redownload"></button>
-    </div>
-  </div>
-</div>
+    <p class="group-note" data-i18n="settings.feedback_hint"></p>
 
-<p id="message" class="status-line muted" aria-live="polite"></p>
+    <div class="sound-heading">
+      <h2 id="h-success" data-i18n="settings.success_sound"></h2>
+      <span class="help" data-i18n="settings.sounds_hint"></span>
+    </div>
+    <div id="success-sounds" class="group chips" role="radiogroup" aria-labelledby="h-success" data-event="success"></div>
+
+    <div class="sound-heading">
+      <h2 id="h-failure" data-i18n="settings.failure_sound"></h2>
+    </div>
+    <div id="failure-sounds" class="group chips" role="radiogroup" aria-labelledby="h-failure" data-event="failure"></div>
+    <p class="group-note" data-i18n="settings.custom_sounds_hint"></p>
+    <p id="sound-message" class="group-note error" aria-live="polite" hidden></p>
+    <input id="sound-file" type="file" accept=".aif,.aiff,.caf,.m4a,.mp3,.wav" hidden>
+  </section>
+
+  <section class="pane" id="pane-engine" aria-labelledby="h-engine" hidden>
+    <h1 id="h-engine" data-tauri-drag-region data-i18n="settings.section_engine"></h1>
+    <div class="group">
+      <div class="row">
+        <div class="row-text">
+          <label for="idle" data-i18n="settings.idle"></label>
+          <span class="help" data-i18n="settings.idle_hint"></span>
+        </div>
+        <select id="idle">
+          <option value="1" data-i18n="settings.idle_1"></option>
+          <option value="5" data-i18n="settings.idle_5"></option>
+          <option value="10" data-i18n="settings.idle_10"></option>
+          <option value="30" data-i18n="settings.idle_30"></option>
+          <option value="never" data-i18n="settings.idle_never"></option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane" id="pane-model" aria-labelledby="h-model" hidden>
+    <h1 id="h-model" data-tauri-drag-region data-i18n="settings.model_heading"></h1>
+    <div class="group">
+      <div class="row">
+        <div class="row-text">
+          <span id="model-version"></span>
+          <span id="model-size" class="help"></span>
+          <span id="model-path" class="help path"></span>
+          <progress id="bar" max="1" value="0" hidden></progress>
+          <span id="model-status" class="help" hidden></span>
+        </div>
+        <div class="controls">
+          <button id="pause" hidden data-i18n="first_run.pause"></button>
+          <button id="redownload" data-i18n="settings.redownload"></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <p id="message" class="status-line error" aria-live="polite"></p>
+</main>
 <script src="settings.js"></script>
 </body>
 </html>
