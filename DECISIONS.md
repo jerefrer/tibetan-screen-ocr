@@ -238,3 +238,21 @@
 **Revisit if:** A page legitimately needs longer than 1.5 s before it can draw.
 
 ---
+
+## 2026-12-11 — Update window and automatic installs while idle
+**Chosen:** User decision: our own update window on top of Tauri's updater plugin, shaped like the usual macOS one: icon and title, the release notes in a scrolling box, an "Install updates automatically" box, "Later" and "Restart now". It opens by itself when an automatic check has downloaded an update, and "Check for updates…" in the menu opens it at once to follow the check (checking, download percent, ready, up to date, failed), replacing the notifications. "Install updates automatically" (setting `auto_install`, off by default; in the window, the menu and the settings) means: once downloaded, the update is installed and the app restarts on its own as soon as no capture is running and no window is open, then a notification says which version is now running. Ticking it turns the automatic checks on too, since they are what finds updates. The notes come from the version's section of `CHANGELOG.md`, which the release workflow puts in the GitHub release and so in `latest.json`; Rust turns them into plain blocks (headings, lists, quotes, bold, code; link addresses dropped) that the window builds with `textContent`.
+**Alternatives:** Sparkle through `tauri-plugin-sparkle-updater` (the standard macOS window for free, but a second update channel with its own appcast and key, a transition release, macOS only, and a small, little-used plugin carrying every future update); installing on quit, Sparkle's rule (a menu bar app almost never quits); fetching the notes from the GitHub API; rendering the Markdown as HTML in the page.
+**Why:** Jérémy found the update flow from the menu bar poor (no sign of progress, a notification pointing at a menu item) and wanted the window to come by itself with the changelog and the choice. One updater serves macOS now and Windows and Linux in Phase 3. `latest.json` is not covered by the update signature, so its text is never treated as HTML, and the window opens no address.
+**Trade-offs:** Our window has to be kept close to the platform's look by hand. An unattended restart can surprise someone who walks back to the Mac (it never cuts a capture short). Apps up to 0.2.0 do not have this window: the update to the first version that has it goes through the old menu item.
+**Revisit if:** Users report unexpected restarts, or a well-maintained native updater UI becomes available for Tauri on every OS.
+
+---
+
+## 2026-12-11 — The resident-memory criterion is measured as the memory footprint
+**Chosen:** User decision: Phase 2's "under 60 MB with the engine stopped" is measured as the physical memory footprint (what Activity Monitor's Memory column shows; `footprint`/`vmmap` "Physical footprint"), about 24 MB, not the resident set size (about 101 MB).
+**Alternatives:** RSS, which counts the shared WebKit and system framework pages that other apps map too.
+**Why:** The footprint is what the app costs the Mac; most of the RSS is shared pages that stay resident anyway.
+**Trade-offs:** None in practice; the RSS figure is kept in mind if the app ships webviews that stay open.
+**Revisit if:** The footprint at rest grows past 60 MB.
+
+---
