@@ -156,7 +156,11 @@ impl Supervisor {
         *self.shared.idle.lock().unwrap_or_else(|e| e.into_inner()) = idle;
     }
 
-    /// Stop the engine now (it starts again on the next request).
+    /// Stop the engine (it starts again on the next request). Immediate when no request is running;
+    /// otherwise deferred to the end of the running request, or at worst to the next idle-watcher poll.
+    ///
+    /// `on_state` callbacks must not capture a strong `Supervisor` clone: it would form an `Arc` cycle
+    /// and the engine would never be dropped. Capture a `Weak` or an app handle instead.
     pub fn stop(&self) {
         self.shared.stop_pending.store(true, Ordering::SeqCst);
         // Busy (or called from a state callback): the running request drops the backend when it ends.
@@ -189,11 +193,14 @@ impl Supervisor {
             shared.start_backend(&mut inner)?;
             result = shared.call(&mut inner, png);
         }
-        let stop = shared.stop_pending.swap(false, Ordering::SeqCst);
-        if stop || inner.backend.as_mut().is_some_and(|b| !b.is_running()) {
+        if inner.backend.as_mut().is_some_and(|b| !b.is_running()) {
             shared.drop_backend(&mut inner);
         } else {
             shared.set_state(EngineState::Ready);
+            // After `Ready`, so a `stop` from the `Ready` callback or from another thread is not lost.
+            if shared.stop_pending.swap(false, Ordering::SeqCst) {
+                shared.drop_backend(&mut inner);
+            }
         }
         inner.last_used = Instant::now();
         result
@@ -220,9 +227,9 @@ impl Supervisor {
                     Err(TryLockError::WouldBlock) => continue,
                 };
                 let idle = *shared.idle.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(idle) = idle
-                    && inner.backend.is_some()
-                    && inner.last_used.elapsed() >= idle
+                let stop = shared.stop_pending.swap(false, Ordering::SeqCst);
+                if inner.backend.is_some()
+                    && (stop || idle.is_some_and(|idle| inner.last_used.elapsed() >= idle))
                 {
                     shared.drop_backend(&mut inner);
                 }
@@ -397,15 +404,10 @@ mod tests {
     #[test]
     fn should_drop_backend_and_stop_watcher_when_last_supervisor_dropped() {
         let (sup, stats, _) = setup(None);
+        let sup = sup.with_poll_interval(Duration::from_secs(5));
         sup.ocr_png(b"x").unwrap();
         let weak = Arc::downgrade(&sup.shared);
         drop(sup);
-        for _ in 0..50 {
-            if weak.upgrade().is_none() {
-                break;
-            }
-            thread::sleep(Duration::from_millis(20));
-        }
         assert!(weak.upgrade().is_none(), "the watcher still holds the supervisor");
         assert_eq!(stats.drops.load(Ordering::SeqCst), 1);
     }
@@ -450,5 +452,32 @@ mod tests {
         sup.set_idle_timeout(Some(Duration::from_secs(5)));
         assert!(started.elapsed() < Duration::from_millis(500), "{:?}", started.elapsed());
         t.join().unwrap();
+    }
+
+    #[test]
+    fn should_stop_backend_when_state_callback_calls_stop_on_ready() {
+        let stats = Arc::new(Stats::default());
+        let fs = stats.clone();
+        let factory: BackendFactory = Box::new(move || {
+            Ok(Box::new(Fake {
+                stats: fs.clone(),
+                alive: true,
+            }))
+        });
+        let slot: Arc<Mutex<Option<Supervisor>>> = Arc::new(Mutex::new(None));
+        let in_cb = slot.clone();
+        let on_state: Arc<dyn Fn(EngineState) + Send + Sync> = Arc::new(move |s| {
+            if s == EngineState::Ready
+                && let Some(sup) = in_cb.lock().unwrap().as_ref()
+            {
+                sup.stop();
+            }
+        });
+        let sup = Supervisor::new(factory, None, on_state);
+        *slot.lock().unwrap() = Some(sup.clone());
+        sup.ocr_png(b"x").unwrap();
+        assert_eq!(stats.drops.load(Ordering::SeqCst), 1);
+        assert_eq!(sup.state(), EngineState::Stopped);
+        *slot.lock().unwrap() = None;
     }
 }
