@@ -11,7 +11,7 @@ use ocr_core::engine::{Engine, EngineConfig, ModelFiles, locate_server};
 use ocr_core::models::{models_root, resolve_model_dir};
 use ocr_core::supervisor::{EngineState, Supervisor};
 use ocr_core::text::OutputOptions;
-use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent};
+use tauri::{ActivationPolicy, AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -93,6 +93,8 @@ pub fn apply_menu_choice(app: &AppHandle, menu_id: &str) {
     if let Some(items) = app.try_state::<TrayItems>() {
         items.sync(&snapshot);
     }
+    // An open settings window must follow the tray.
+    let _ = app.emit("settings-changed", &snapshot);
 }
 
 pub fn notify(app: &AppHandle, body: String) {
@@ -208,6 +210,8 @@ pub fn run(args: Vec<String>) -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::save_settings,
+            commands::pause_shortcut,
+            commands::resume_shortcut,
             commands::model_status,
             commands::start_download,
             commands::pause_download,

@@ -8,7 +8,7 @@ use ocr_core::supervisor::Supervisor;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt as _;
-use tauri_plugin_global_shortcut::GlobalShortcutExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::app::{AppState, idle_timeout};
 use crate::capture::{has_screen_recording, request_screen_recording};
@@ -29,14 +29,24 @@ pub fn get_settings(state: State<AppState>) -> Settings {
     state.settings().clone()
 }
 
-/// Apply and persist new settings. A shortcut that cannot be registered is an error and leaves the
-/// old one (and every other setting) untouched.
+/// Whether two accelerator strings name the same key combination (`CommandOrControl` versus `Command`,
+/// case, modifier order). Strings that do not parse are compared as text.
+fn same_shortcut(a: &str, b: &str) -> bool {
+    match (a.parse::<Shortcut>(), b.parse::<Shortcut>()) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// Apply and persist new settings. Order: validate, register the new shortcut (the old one stays live),
+/// autostart, write the file, and only then commit the in-memory state and drop the old shortcut. Any
+/// failure on the way undoes what was done and leaves the old settings in force.
 #[tauri::command]
 pub fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> Result<(), String> {
     validate(&settings)?;
     let old = state.settings().clone();
 
-    let shortcut_changed = settings.shortcut != old.shortcut;
+    let shortcut_changed = !same_shortcut(&settings.shortcut, &old.shortcut);
     if shortcut_changed {
         app.global_shortcut()
             .register(settings.shortcut.as_str())
@@ -48,30 +58,52 @@ pub fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings)
         }
     };
 
-    if settings.start_at_login != old.start_at_login {
+    let autostart_changed = settings.start_at_login != old.start_at_login;
+    let set_autostart = |app: &AppHandle, on: bool| {
         let launch = app.autolaunch();
-        let result = if settings.start_at_login {
-            launch.enable()
-        } else {
-            launch.disable()
-        };
-        if let Err(e) = result {
-            undo_shortcut(&app);
-            return Err(e.to_string());
-        }
+        if on { launch.enable() } else { launch.disable() }
+    };
+    if autostart_changed && let Err(e) = set_autostart(&app, settings.start_at_login) {
+        undo_shortcut(&app);
+        return Err(e.to_string());
     }
+
+    if let Err(e) = settings::save(&state.path, &settings) {
+        undo_shortcut(&app);
+        if autostart_changed {
+            let _ = set_autostart(&app, old.start_at_login);
+        }
+        return Err(e.to_string());
+    }
+
     if shortcut_changed {
         // The old one may never have registered (taken by another app at launch): nothing to undo then.
         let _ = app.global_shortcut().unregister(old.shortcut.as_str());
     }
-
     app.state::<Supervisor>()
         .set_idle_timeout(idle_timeout(settings.idle_minutes));
     if let Some(items) = app.try_state::<TrayItems>() {
         items.sync(&settings);
     }
-    *state.settings() = settings.clone();
-    settings::save(&state.path, &settings).map_err(|e| e.to_string())
+    *state.settings() = settings;
+    Ok(())
+}
+
+/// The settings window starts recording a shortcut: release the live one so pressing it there does not
+/// start a capture.
+#[tauri::command]
+pub fn pause_shortcut(app: AppHandle, state: State<AppState>) {
+    let shortcut = state.settings().shortcut.clone();
+    let _ = app.global_shortcut().unregister(shortcut.as_str());
+}
+
+/// The recorder lost focus: put the live shortcut back (a no-op when it is already registered).
+#[tauri::command]
+pub fn resume_shortcut(app: AppHandle, state: State<AppState>) {
+    let shortcut = state.settings().shortcut.clone();
+    if !app.global_shortcut().is_registered(shortcut.as_str()) {
+        let _ = app.global_shortcut().register(shortcut.as_str());
+    }
 }
 
 #[derive(Serialize)]
@@ -193,6 +225,15 @@ pub fn locale() -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn should_treat_equivalent_accelerators_as_the_same_shortcut() {
+        assert!(same_shortcut("CommandOrControl+Alt+Shift+T", "Command+Alt+Shift+T"));
+        assert!(same_shortcut("Shift+Alt+Command+T", "command+alt+shift+t"));
+        assert!(!same_shortcut("Command+Alt+T", "Command+Alt+Shift+T"));
+        assert!(!same_shortcut("Command+Alt+T", "Command+Alt+Y"));
+        assert!(same_shortcut("not a shortcut", "not a shortcut"));
+    }
 
     #[test]
     fn should_reject_unknown_idle_value_when_saving() {

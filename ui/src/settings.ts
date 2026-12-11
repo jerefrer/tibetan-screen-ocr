@@ -98,8 +98,13 @@ function wireShortcut(): void {
   const field = $<HTMLInputElement>("shortcut");
   field.addEventListener("focus", () => {
     field.value = t("settings.shortcut_recording");
+    // The live shortcut must not start a capture while the user presses it to record it.
+    void invoke("pause_shortcut");
   });
-  field.addEventListener("blur", () => show(current));
+  field.addEventListener("blur", () => {
+    void invoke("resume_shortcut");
+    show(current);
+  });
   field.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (e.key === "Escape") {
@@ -180,6 +185,11 @@ async function main(): Promise<void> {
   wireControls();
   await showModel();
   await listen<Progress>("download-progress", showProgress);
+  // The tray menu changes format and line breaks behind this window's back.
+  await listen<Settings>("settings-changed", (s) => {
+    current = s;
+    if (document.activeElement !== $("shortcut")) show(s);
+  });
   $("redownload").addEventListener("click", () => {
     invoke("start_download").catch((e) =>
       showProgress({ downloaded: 0, total: 0, state: "error", message: String(e) }),
