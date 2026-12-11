@@ -54,3 +54,23 @@ jobs:
 
       - name: Test the bench scorer
         run: python3 -m unittest bench/test_score.py
+
+  # A release runs on a tag, and a tag reads the caches saved on main, not those saved by other tags.
+  # Building llama-server here, once per pinned llama.cpp, spares each release about 25 minutes.
+  # The cache key must stay identical to the one in release.yml.
+  llama-server-cache:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the llama.cpp build
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: build/llama.cpp
+          key: llama-cpp-${{ runner.os }}-${{ hashFiles('third_party/llama.cpp/*', 'scripts/build-llama-server.sh') }}
+
+      - name: Build the patched llama-server
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: scripts/build-llama-server.sh aarch64-apple-darwin
