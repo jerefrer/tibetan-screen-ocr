@@ -35,6 +35,10 @@ bundled; for a local build add `--config '{"bundle":{"createUpdaterArtifacts":fa
 run locally, serve a model folder as described in "Model manifest and first-run download" and launch the app
 with `TSO_MODEL_MANIFEST_URL` pointing at it.
 
+The app writes one line per event (start, each capture's outcome and timings, engine starts and stops,
+downloads, update checks, saved settings) to `~/Library/Caches/tibetan-screen-ocr/app.log`, next to the
+server log; the tray's "Open log folder" opens that folder. It never logs the recognised text.
+
 ## Releasing
 
 CI (`.github/workflows/ci.yml`) checks formatting, clippy, tests and the bench scorer on every push to `main`

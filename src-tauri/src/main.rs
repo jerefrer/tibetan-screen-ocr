@@ -1,4 +1,5 @@
 mod app;
+mod applog;
 mod capture;
 mod commands;
 mod download;

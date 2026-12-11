@@ -202,3 +202,12 @@
 **Revisit if:** The app ships on another OS, or users ask for their own sound files.
 
 ---
+
+## 2026-12-11 — App event log: a small module and chrono, no logging framework
+**Chosen:** `src-tauri/src/applog.rs` appends one line per event to `app.log` in the engine log's folder (`~/Library/Caches/tibetan-screen-ocr/`), rotated at 5 MB with `ocr_core::engine::rotate_log`, line breaks folded so each event stays on one line, a mutex so threads do not interleave. Events: app start (version) and quit, each capture (cancelled, no text, copied with the character count, failed with the message; selection time and OCR time apart), engine start with load time, restart after an exit, failed start, idle stop, requested stop and unexpected exit (the supervisor gained an event sink for this), downloads (start, pause, done, error), update checks and installs, saved settings (names of the changed fields only). Local timestamps come from `chrono` with only its `clock` feature, which Tauri already pulls in, so no new crate is built.
+**Alternatives:** `log` + `simplelog`/`fern`, `tracing` + `tracing-appender`; UTC timestamps from `std` alone; `libc::localtime_r` by hand.
+**Why:** A dozen call sites do not need levels, filters or targets, and a framework would also capture the noise of every dependency that logs. Users read this log next to their own clock, so local time with the offset matters; `chrono` gives it safely and costs nothing extra in the tree, where hand-written `localtime_r` would need `unsafe`.
+**Trade-offs:** No log levels; nothing goes to the macOS unified log (Console.app). The capture-failed line includes the engine's error, which can quote the last lines of `llama-server.log` but never the recognised text, and the clipboard is never read.
+**Revisit if:** Diagnosis needs debug-level detail or structured logs, or the app grows enough call sites that a framework pays for itself.
+
+---

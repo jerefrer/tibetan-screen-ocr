@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::app::{AppState, notify};
+use crate::applog;
 use crate::locale::{t, t_with};
 use crate::settings::Settings;
 use crate::tray;
@@ -94,8 +95,14 @@ async fn check(app: &AppHandle, manual: bool) {
     let Some(guard) = CheckGuard::try_acquire(&state.checking) else {
         return;
     };
+    let kind = if manual { "manual" } else { "automatic" };
     let outcome = find_and_download(app, &state).await;
     drop(guard);
+    applog::log(&match &outcome {
+        Ok(Some(version)) => format!("updates: {kind} check, version {version} is ready to install"),
+        Ok(None) => format!("updates: {kind} check, up to date"),
+        Err(e) => format!("updates: {kind} check failed: {e}"),
+    });
     match outcome {
         Ok(Some(version)) => {
             tray::show_install_update(app, &install_label(&version));
@@ -139,9 +146,11 @@ pub fn install_and_restart(app: AppHandle) {
     if let Some(sup) = app.try_state::<Supervisor>() {
         sup.stop();
     }
+    applog::log(&format!("updates: installing version {}", ready.update.version));
     match ready.update.install(&ready.bytes) {
         Ok(()) => app.restart(),
         Err(e) => {
+            applog::log(&format!("updates: install failed: {e}"));
             notify(&app, t_with("notify.update_failed", &[("message", &e.to_string())]));
             *state.ready.lock().unwrap_or_else(|e| e.into_inner()) = Some(ready);
         }

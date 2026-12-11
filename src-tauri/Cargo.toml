@@ -22,6 +22,8 @@ tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-notification = "2.8"
 tauri-plugin-autostart = "2.7"
 tauri-plugin-updater = "2"
+# Local time for the app log; already in the dependency tree through Tauri.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [dev-dependencies]
 sha2 = "0.10"

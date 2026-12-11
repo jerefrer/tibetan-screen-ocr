@@ -11,8 +11,9 @@ use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::app::{AppState, idle_timeout};
+use crate::applog;
 use crate::capture::{has_screen_recording, request_screen_recording};
-use crate::download::{Downloads, State as DownloadState, manifest_url};
+use crate::download::{Downloads, Progress, State as DownloadState, manifest_url};
 use crate::feedback::{self, Sound};
 use crate::locale::t;
 use crate::settings::{self, IDLE_CHOICES, Settings};
@@ -45,6 +46,16 @@ fn same_shortcut(a: &str, b: &str) -> bool {
 /// failure on the way undoes what was done and leaves the old settings in force.
 #[tauri::command]
 pub fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> Result<(), String> {
+    let changed = applog::changed_settings(&state.settings(), &settings).join(", ");
+    let result = apply_settings(&app, &state, settings);
+    match &result {
+        Ok(()) => applog::log(&format!("settings: saved ({changed})")),
+        Err(e) => applog::log(&format!("settings: could not save ({changed}): {e}")),
+    }
+    result
+}
+
+fn apply_settings(app: &AppHandle, state: &State<AppState>, settings: Settings) -> Result<(), String> {
     validate(&settings)?;
     let old = state.settings().clone();
 
@@ -65,15 +76,15 @@ pub fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings)
         let launch = app.autolaunch();
         if on { launch.enable() } else { launch.disable() }
     };
-    if autostart_changed && let Err(e) = set_autostart(&app, settings.start_at_login) {
-        undo_shortcut(&app);
+    if autostart_changed && let Err(e) = set_autostart(app, settings.start_at_login) {
+        undo_shortcut(app);
         return Err(e.to_string());
     }
 
     if let Err(e) = settings::save(&state.path, &settings) {
-        undo_shortcut(&app);
+        undo_shortcut(app);
         if autostart_changed {
-            let _ = set_autostart(&app, old.start_at_login);
+            let _ = set_autostart(app, old.start_at_login);
         }
         return Err(e.to_string());
     }
@@ -164,13 +175,42 @@ pub fn start_download(app: AppHandle, state: State<AppState>, downloads: State<A
         &config_manifest_url(&app),
     );
     let handle = app.clone();
-    downloads.start(models_root(), url, move |progress| {
+    let source = url.clone();
+    let started = downloads.start(models_root(), url, move |progress| {
+        if let Some(line) = download_message(&progress) {
+            applog::log(&line);
+        }
         if progress.state == DownloadState::Done {
             // The next capture must start the new model, not keep the old one loaded.
             handle.state::<Supervisor>().stop();
         }
         let _ = handle.emit("download-progress", progress);
-    })
+    });
+    match &started {
+        Ok(()) => applog::log(&format!("download: started from {source}")),
+        Err(e) => applog::log(&format!("download: could not start: {e}")),
+    }
+    started
+}
+
+/// The log line for a download event; `None` for the many progress updates.
+fn download_message(p: &Progress) -> Option<String> {
+    let mb = |n: u64| n / 1_000_000;
+    match p.state {
+        DownloadState::Running | DownloadState::Verifying => None,
+        DownloadState::Paused => Some(format!(
+            "download: paused at {} of {} MB",
+            mb(p.downloaded),
+            mb(p.total)
+        )),
+        DownloadState::Done => Some(format!("download: done, {} MB verified and installed", mb(p.total))),
+        DownloadState::Error => Some(format!(
+            "download: failed at {} of {} MB: {}",
+            mb(p.downloaded),
+            mb(p.total),
+            p.message.as_deref().unwrap_or("unknown error")
+        )),
+    }
 }
 
 #[tauri::command]
@@ -255,6 +295,33 @@ mod tests {
         assert!(!same_shortcut("Command+Alt+T", "Command+Alt+Shift+T"));
         assert!(!same_shortcut("Command+Alt+T", "Command+Alt+Y"));
         assert!(same_shortcut("not a shortcut", "not a shortcut"));
+    }
+
+    fn progress(state: DownloadState, message: Option<&str>) -> Progress {
+        Progress {
+            downloaded: 512_000_000,
+            total: 1_104_000_000,
+            state,
+            message: message.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn should_log_only_terminal_download_events_when_progress_arrives() {
+        assert_eq!(download_message(&progress(DownloadState::Running, None)), None);
+        assert_eq!(download_message(&progress(DownloadState::Verifying, None)), None);
+        assert_eq!(
+            download_message(&progress(DownloadState::Paused, None)).as_deref(),
+            Some("download: paused at 512 of 1104 MB")
+        );
+        assert_eq!(
+            download_message(&progress(DownloadState::Done, None)).as_deref(),
+            Some("download: done, 1104 MB verified and installed")
+        );
+        assert_eq!(
+            download_message(&progress(DownloadState::Error, Some("stalled"))).as_deref(),
+            Some("download: failed at 512 of 1104 MB: stalled")
+        );
     }
 
     #[test]

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ocr_core::cli::log_path;
 use ocr_core::engine::{Engine, EngineConfig, ModelFiles, locate_server};
@@ -17,6 +17,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 
+use crate::applog;
 use crate::capture::{capture_region, has_screen_recording, request_screen_recording};
 use crate::commands;
 use crate::download::Downloads;
@@ -83,10 +84,16 @@ pub fn apply_menu_choice(app: &AppHandle, menu_id: &str) {
     let state = app.state::<AppState>();
     let snapshot = {
         let mut s = state.settings();
-        if apply_choice(&mut s, menu_id)
-            && let Err(e) = settings::save(&state.path, &s)
-        {
-            eprintln!("tibetan-screen-ocr: cannot save settings: {e}");
+        let before = s.clone();
+        if apply_choice(&mut s, menu_id) {
+            let changed = applog::changed_settings(&before, &s).join(", ");
+            match settings::save(&state.path, &s) {
+                Ok(()) => applog::log(&format!("settings: saved from the menu ({changed})")),
+                Err(e) => {
+                    eprintln!("tibetan-screen-ocr: cannot save settings: {e}");
+                    applog::log(&format!("settings: could not save ({changed}): {e}"));
+                }
+            }
         }
         s.clone()
     };
@@ -129,10 +136,12 @@ pub fn start_capture(app: &AppHandle) {
 
 fn capture_flow(app: &AppHandle) {
     if !model_present() {
+        applog::log("capture: no model installed, opening the first-run window");
         windows::open(app, Window::FirstRun);
         return;
     }
     if !has_screen_recording() {
+        applog::log("capture: Screen Recording is not allowed");
         request_screen_recording();
         notify(app, t("notify.grant_screen_recording"));
         return;
@@ -146,7 +155,13 @@ fn capture_flow(app: &AppHandle) {
         }
     };
     let supervisor = app.state::<Supervisor>();
-    let mut capture = capture_region;
+    let started = Instant::now();
+    let mut selected = None;
+    let mut capture = || {
+        let region = capture_region();
+        selected = Some(Instant::now());
+        region
+    };
     let mut ocr = |png: &[u8]| {
         supervisor.ocr_png(png).map_err(|e| {
             t_with(
@@ -164,6 +179,12 @@ fn capture_flow(app: &AppHandle) {
         },
         opts,
     );
+    let selected = selected.unwrap_or(started);
+    applog::log(&applog::capture_message(
+        &outcome,
+        selected - started,
+        selected.elapsed(),
+    ));
     let actions = feedback_actions(&outcome, &app.state::<AppState>().settings());
     if let Some(sound) = &actions.sound {
         feedback::play(sound);
@@ -192,6 +213,7 @@ fn new_supervisor(app: &AppHandle, idle: Option<Duration>) -> Supervisor {
         idle,
         Arc::new(move |s: EngineState| tray::set_state(&handle, s)),
     )
+    .with_events(Arc::new(|e| applog::log(&applog::engine_message(&e))))
 }
 
 pub fn run(args: Vec<String>) -> ExitCode {
@@ -245,6 +267,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
         .setup(move |app| {
             app.set_activation_policy(ActivationPolicy::Accessory);
             let handle = app.handle().clone();
+            applog::log(&format!("app: started, version {}", handle.package_info().version));
             let path = app.path().app_config_dir()?.join("settings.json");
             let loaded = settings::load(&path);
             app.manage(new_supervisor(&handle, idle_timeout(loaded.idle_minutes)));
@@ -260,6 +283,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             });
             if let Err(e) = handle.global_shortcut().register(shortcut.as_str()) {
                 eprintln!("tibetan-screen-ocr: shortcut {shortcut}: {e}");
+                applog::log(&format!("shortcut: cannot register {shortcut}: {e}"));
                 notify(&handle, t_with("notify.shortcut_failed", &[("shortcut", &shortcut)]));
             }
             if !model_present() {
@@ -282,6 +306,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
         // Whatever ends the app, no llama-server may outlive it.
         RunEvent::Exit => {
+            applog::log("app: quitting");
             if let Some(sup) = app.try_state::<Supervisor>() {
                 sup.stop();
             }
