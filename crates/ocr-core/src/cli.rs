@@ -10,7 +10,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
 use crate::engine::{Engine, EngineConfig, ModelFiles, kill_live_servers, locate_server};
-use crate::preprocess::{PrepInfo, encode_png, prepare};
+use crate::preprocess::{PrepInfo, encode_png, prepare_bands};
 use crate::text::{OutputOptions, clean_output, format_output};
 
 const APP_DIR: &str = "tibetan-screen-ocr";
@@ -58,6 +58,9 @@ enum Format {
     Text,
     Json,
 }
+
+/// One PNG per encoder strip, and the first strip's preprocessing report.
+type Prepared = (Vec<Vec<u8>>, PrepInfo);
 
 #[derive(Serialize)]
 struct FileResult {
@@ -137,13 +140,14 @@ fn ocr(args: OcrArgs) -> ExitCode {
         join_lines: args.join_lines,
     };
     // Decode and preprocess everything first: the engine starts only if there is something to read.
-    let prepared: Vec<Result<(Vec<u8>, PrepInfo), String>> = args
+    let prepared: Vec<Result<Prepared, String>> = args
         .images
         .iter()
         .map(|p| {
             let img = image::open(p).map_err(|e| e.to_string())?;
-            let (out, info) = prepare(&img);
-            Ok((encode_png(&out), info))
+            let bands = prepare_bands(&img);
+            let info = bands[0].1.clone();
+            Ok((bands.iter().map(|(out, _)| encode_png(out)).collect(), info))
         })
         .collect();
 
@@ -177,11 +181,12 @@ fn ocr(args: OcrArgs) -> ExitCode {
         };
         match prep {
             Err(e) => result.error = Some(e),
-            Ok((png, info)) => {
+            Ok((pngs, info)) => {
                 result.prep = Some(info);
                 let engine = engine.as_mut().expect("engine started when an image decoded");
-                match engine.ocr_png(&png) {
-                    Ok(raw) => result.text = clean_output(&raw).map(|t| format_output(&t, opts)),
+                let read: Result<Vec<String>, _> = pngs.iter().map(|png| engine.ocr_png(png)).collect();
+                match read {
+                    Ok(raws) => result.text = clean_output(&raws.join("\n")).map(|t| format_output(&t, opts)),
                     Err(e) => result.error = Some(format!("{e} (server log: {})", log_path().display())),
                 }
             }

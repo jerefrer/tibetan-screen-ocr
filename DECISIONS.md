@@ -112,3 +112,12 @@
 **Revisit if:** Upstream adds a parent watch, or the Phase 3 targets need a different mechanism.
 
 ---
+
+---
+
+## 2026-12-11 — Oversized pages are read in line-aligned strips
+**Chosen:** Pages that still exceed the encoder's pixel limit at the wanted scale after cropping to their ink are cut into strips between text lines (`split_bands`, `prepare_bands`), one request per strip, texts joined with a newline. A single line wider than the limit is scaled down to fit.
+**Alternatives:** Let llama.cpp shrink the whole page (undoes the upscale, text becomes unreadable); fixed-height tiles (cuts through lines).
+**Why:** The model reads best at about 40 px lines; cutting only in blank gaps keeps every line whole.
+**Trade-offs:** One request per strip (slower for dense pages); no context across strips; a page with no gap wide enough falls back to the capped scale.
+**Revisit if:** Dense pages show errors at strip boundaries, or the encoder limit changes.
