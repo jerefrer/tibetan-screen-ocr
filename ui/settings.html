@@ -31,6 +31,35 @@
   </div>
 </div>
 
+<h2 class="group-title" data-i18n="settings.section_feedback"></h2>
+<div class="group">
+  <div class="row">
+    <div class="row-text"><label for="feedback" data-i18n="settings.feedback"></label></div>
+    <select id="feedback">
+      <option value="notification" data-i18n="settings.feedback_notification"></option>
+      <option value="sound" data-i18n="settings.feedback_sound"></option>
+      <option value="both" data-i18n="settings.feedback_both"></option>
+    </select>
+  </div>
+  <div class="row">
+    <div class="row-text"><label for="success-sound" data-i18n="settings.success_sound"></label></div>
+    <div class="controls">
+      <select id="success-sound"></select>
+      <button id="play-success" data-i18n="settings.sound_play"></button>
+    </div>
+  </div>
+  <div class="row">
+    <div class="row-text">
+      <label for="failure-sound" data-i18n="settings.failure_sound"></label>
+      <span class="help" data-i18n="settings.failure_sound_hint"></span>
+    </div>
+    <div class="controls">
+      <select id="failure-sound"></select>
+      <button id="play-failure" data-i18n="settings.sound_play"></button>
+    </div>
+  </div>
+</div>
+
 <h2 class="group-title" data-i18n="settings.section_engine"></h2>
 <div class="group">
   <div class="row">
@@ -66,18 +95,13 @@
     <div class="row-text">
       <span id="model-version"></span>
       <span id="model-size" class="help"></span>
+      <span id="model-path" class="help path"></span>
       <progress id="bar" max="1" value="0" hidden></progress>
       <span id="model-status" class="help" hidden></span>
     </div>
     <div class="controls">
       <button id="pause" hidden data-i18n="first_run.pause"></button>
       <button id="redownload" data-i18n="settings.redownload"></button>
-    </div>
-  </div>
-  <div class="row">
-    <div class="row-text">
-      <span data-i18n="settings.model_folder"></span>
-      <span id="model-path" class="help path"></span>
     </div>
   </div>
 </div>

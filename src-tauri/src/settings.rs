@@ -4,6 +4,16 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+/// How a finished capture is reported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Feedback {
+    Notification,
+    Sound,
+    #[default]
+    Both,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -15,6 +25,10 @@ pub struct Settings {
     pub start_at_login: bool,
     pub check_updates: bool,
     pub model_manifest_url: Option<String>,
+    pub feedback: Feedback,
+    /// Sound ids (see `feedback`); `None` is silent.
+    pub success_sound: Option<String>,
+    pub failure_sound: Option<String>,
 }
 
 impl Default for Settings {
@@ -27,6 +41,9 @@ impl Default for Settings {
             start_at_login: false,
             check_updates: true,
             model_manifest_url: None,
+            feedback: Feedback::default(),
+            success_sound: Some("screenshot".into()),
+            failure_sound: Some("system:Basso".into()),
         }
     }
 }
@@ -109,6 +126,35 @@ mod tests {
     }
 
     #[test]
+    fn should_use_feedback_defaults_when_file_predates_feedback_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"shortcut": "Alt+X", "idle_minutes": 5, "wylie": false, "join_lines": false,
+                "start_at_login": false, "check_updates": true, "model_manifest_url": null}"#,
+        )
+        .unwrap();
+        let s = load(&path);
+        assert_eq!(s.shortcut, "Alt+X");
+        assert_eq!(s.feedback, Feedback::Both);
+        assert_eq!(s.success_sound.as_deref(), Some("screenshot"));
+        assert_eq!(s.failure_sound.as_deref(), Some("system:Basso"));
+    }
+
+    #[test]
+    fn should_store_feedback_in_lowercase_when_saved() {
+        let s = Settings {
+            feedback: Feedback::Sound,
+            success_sound: None,
+            ..Settings::default()
+        };
+        let json = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["feedback"], "sound");
+        assert!(json["success_sound"].is_null());
+    }
+
+    #[test]
     fn should_round_trip_when_saved_and_loaded() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sub").join("settings.json");
@@ -120,6 +166,9 @@ mod tests {
             start_at_login: true,
             check_updates: false,
             model_manifest_url: Some("https://example.org/m.json".into()),
+            feedback: Feedback::Notification,
+            success_sound: Some("system:Glass".into()),
+            failure_sound: None,
         };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);

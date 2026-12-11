@@ -193,3 +193,12 @@
 **Why:** Jérémy found the outlined menu bar glyph hard to read and the letter off-centre. A dot for "busy" read as an exclamation mark next to the letter, so the corners carry the activity instead.
 **Trade-offs:** The letter is smaller in the menu bar than a letter-only icon.
 **Revisit if:** Testers find the stopped (45%) state too faint to spot.
+
+## 2026-12-11 — Capture feedback: notification, sound or both, with sounds the OS ships
+**Chosen:** A `feedback` setting (`notification`, `sound`, `both`; default `both`) and two sound choices stored as stable ids (`"screenshot"` for macOS's own screenshot sound, `"system:<Name>"` for a `.aiff` of `/System/Library/Sounds`, `null` for none), resolved to a path only when played. Defaults: Screenshot on success, Basso on failure. Finding no Tibetan text plays the failure sound; a cancel is silent. Sounds play through `/usr/bin/afplay`, spawned and reaped on a helper thread. With "sound" only, capture results post no notification; notifications that ask the user to act (Screen Recording, shortcut registration, missing model) are unaffected. The sound list is read from the system folder, so it follows the OS. The settings window is now 560x720 points so the extra section fits without scrolling, even with a download in progress.
+**Alternatives:** Storing paths; bundling sound files; `NSSound` through Objective-C bindings; a fixed list of names.
+**Why:** Ids survive OS moves of the files and cannot point the player at arbitrary paths (names are checked before they are joined to the folder). `afplay` ships with every macOS and needs no new dependency. Shipping no sound files keeps the repository free of Apple assets.
+**Trade-offs:** If Apple removes or renames a sound, that choice silently plays nothing (it shows as "None" in the window). Sound-only users with a silent failure sound get no sign of a failed capture except the app log.
+**Revisit if:** The app ships on another OS, or users ask for their own sound files.
+
+---

@@ -2,6 +2,7 @@ mod app;
 mod capture;
 mod commands;
 mod download;
+mod feedback;
 mod flow;
 mod locale;
 mod settings;

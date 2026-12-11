@@ -20,6 +20,7 @@ use tauri_plugin_notification::NotificationExt;
 use crate::capture::{capture_region, has_screen_recording, request_screen_recording};
 use crate::commands;
 use crate::download::Downloads;
+use crate::feedback::{self, feedback_actions};
 use crate::flow::{CaptureOutcome, Effects, run_capture};
 use crate::locale::{t, t_with};
 use crate::settings::{self, Settings};
@@ -163,11 +164,17 @@ fn capture_flow(app: &AppHandle) {
         },
         opts,
     );
-    match outcome {
-        CaptureOutcome::Cancelled => {}
-        CaptureOutcome::NoText => notify(app, t("notify.no_text")),
-        CaptureOutcome::Copied { preview } => notify(app, t_with("notify.copied", &[("preview", &preview)])),
-        CaptureOutcome::Failed { message } => notify(app, t_with("notify.failed", &[("message", &message)])),
+    let actions = feedback_actions(&outcome, &app.state::<AppState>().settings());
+    if let Some(sound) = &actions.sound {
+        feedback::play(sound);
+    }
+    if actions.notify {
+        match outcome {
+            CaptureOutcome::Cancelled => {}
+            CaptureOutcome::NoText => notify(app, t("notify.no_text")),
+            CaptureOutcome::Copied { preview, .. } => notify(app, t_with("notify.copied", &[("preview", &preview)])),
+            CaptureOutcome::Failed { message } => notify(app, t_with("notify.failed", &[("message", &message)])),
+        }
     }
 }
 
@@ -232,6 +239,8 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::app_version,
             commands::licences,
             commands::open_repository,
+            commands::list_sounds,
+            commands::preview_sound,
         ])
         .setup(move |app| {
             app.set_activation_policy(ActivationPolicy::Accessory);

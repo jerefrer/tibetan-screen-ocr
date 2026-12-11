@@ -7,8 +7,14 @@ use ocr_core::text::{OutputOptions, clean_strips, format_output};
 pub enum CaptureOutcome {
     Cancelled,
     NoText,
-    Copied { preview: String },
-    Failed { message: String },
+    /// `chars` counts the characters copied; the text itself is not kept.
+    Copied {
+        preview: String,
+        chars: usize,
+    },
+    Failed {
+        message: String,
+    },
 }
 
 pub struct Effects<'a> {
@@ -44,6 +50,7 @@ pub fn run_capture(fx: Effects, opts: OutputOptions) -> CaptureOutcome {
     match (fx.write_clipboard)(&text) {
         Ok(()) => CaptureOutcome::Copied {
             preview: preview(&text),
+            chars: text.chars().count(),
         },
         Err(message) => failed(message),
     }
@@ -204,7 +211,8 @@ mod tests {
         assert_eq!(
             out,
             CaptureOutcome::Copied {
-                preview: "bkra shis bde legs/".into()
+                preview: "bkra shis bde legs/".into(),
+                chars: 19,
             }
         );
     }

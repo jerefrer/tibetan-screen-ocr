@@ -25,7 +25,7 @@
 html { background: var(--bg); }
 body {
   margin: 0;
-  padding: 18px 20px 20px;
+  padding: 14px 20px 16px;
   background: var(--bg);
   color: var(--text);
   font: 13px/1.4 var(--font);
@@ -53,7 +53,7 @@ section, .group, ul, details {
 section { padding: 12px 14px; margin: 12px 0; }
 section h2 { margin: 0 0 4px; }
 section p:last-of-type { margin-bottom: 0; }
-.group { margin: 0 0 16px; }
+.group { margin: 0 0 14px; }
 .group-title { margin: 0 0 6px 2px; }
 
 /* One row per setting: text on the left, the control right-aligned, hairlines between rows. */
@@ -63,8 +63,8 @@ section p:last-of-type { margin-bottom: 0; }
   justify-content: space-between;
   gap: 16px;
   margin: 0 12px;
-  padding: 8px 0;
-  min-height: 38px;
+  padding: 6px 0;
+  min-height: 34px;
 }
 .row + .row { border-top: 1px solid var(--hairline); }
 .row-text { flex: 1 1 auto; min-width: 0; }
@@ -74,6 +74,7 @@ section p:last-of-type { margin-bottom: 0; }
 .help.ok { color: var(--ok); }
 .path { -webkit-user-select: text; user-select: text; overflow-wrap: anywhere; cursor: text; }
 .controls { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.controls select { width: 124px; }
 
 /* Native pop-up buttons. Options stay short; max-width keeps a long one from widening the page. */
 select {
@@ -164,7 +165,7 @@ progress::-webkit-progress-bar { background: var(--track-off); border-radius: 3p
 progress::-webkit-progress-value { background: var(--accent); border-radius: 3px; }
 progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
 
-.status-line { min-height: 16px; margin: -6px 2px 0; font-size: 11px; }
+.status-line { min-height: 15px; margin: -6px 2px 0; font-size: 11px; }
 
 /* About: credits as rows, licences as disclosure rows. */
 ul { list-style: none; margin: 0 0 10px; padding: 0; }

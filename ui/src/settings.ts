@@ -8,6 +8,13 @@ interface Settings {
   start_at_login: boolean;
   check_updates: boolean;
   model_manifest_url: string | null;
+  feedback: "notification" | "sound" | "both";
+  success_sound: string | null;
+  failure_sound: string | null;
+}
+interface Sound {
+  id: string;
+  label: string;
 }
 interface ModelStatus {
   version: string | null;
@@ -25,6 +32,25 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 
 let current: Settings;
 
+/// The value of the "None" choice in the sound menus; the settings store `null` for it.
+const NO_SOUND = "none";
+
+function fillSounds(sounds: Sound[]): void {
+  for (const id of ["success-sound", "failure-sound"]) {
+    const select = $<HTMLSelectElement>(id);
+    select.replaceChildren(
+      new Option(t("settings.sound_none"), NO_SOUND),
+      ...sounds.map((s) => new Option(s.label, s.id)),
+    );
+  }
+}
+
+/// Select `id` in a sound menu; a sound this Mac does not have plays nothing, so it shows as "None".
+function showSound(select: HTMLSelectElement, id: string | null): void {
+  select.value = id ?? NO_SOUND;
+  if (select.selectedIndex < 0) select.value = NO_SOUND;
+}
+
 function show(s: Settings): void {
   $<HTMLInputElement>("shortcut").value = prettyShortcut(s.shortcut);
   $<HTMLSelectElement>("idle").value = s.idle_minutes === null ? "never" : String(s.idle_minutes);
@@ -33,6 +59,14 @@ function show(s: Settings): void {
   $<HTMLInputElement>("keep-lines").checked = !s.join_lines;
   $<HTMLInputElement>("start-at-login").checked = s.start_at_login;
   $<HTMLInputElement>("check-updates").checked = s.check_updates;
+  $<HTMLSelectElement>("feedback").value = s.feedback;
+  showSound($<HTMLSelectElement>("success-sound"), s.success_sound);
+  showSound($<HTMLSelectElement>("failure-sound"), s.failure_sound);
+  // Notifications only: the sound menus have no effect.
+  const silent = s.feedback === "notification";
+  for (const id of ["success-sound", "failure-sound", "play-success", "play-failure"]) {
+    $<HTMLSelectElement | HTMLButtonElement>(id).disabled = silent;
+  }
 }
 
 function say(text: string, isError: boolean): void {
@@ -137,6 +171,32 @@ function wireControls(): void {
   $("check-updates").addEventListener("change", (e) => {
     void save({ ...current, check_updates: (e.target as HTMLInputElement).checked });
   });
+  $("feedback").addEventListener("change", (e) => {
+    void save({ ...current, feedback: (e.target as HTMLSelectElement).value as Settings["feedback"] });
+  });
+  const soundOf = (e: Event): string | null => {
+    const v = (e.target as HTMLSelectElement).value;
+    return v === NO_SOUND ? null : v;
+  };
+  $("success-sound").addEventListener("change", (e) => {
+    const id = soundOf(e);
+    void save({ ...current, success_sound: id });
+    if (id) void invoke("preview_sound", { id });
+  });
+  $("failure-sound").addEventListener("change", (e) => {
+    const id = soundOf(e);
+    void save({ ...current, failure_sound: id });
+    if (id) void invoke("preview_sound", { id });
+  });
+  for (const [button, select] of [
+    ["play-success", "success-sound"],
+    ["play-failure", "failure-sound"],
+  ]) {
+    $(button).addEventListener("click", () => {
+      const id = $<HTMLSelectElement>(select).value;
+      if (id !== NO_SOUND) void invoke("preview_sound", { id });
+    });
+  }
 }
 
 async function showModel(): Promise<void> {
@@ -180,6 +240,7 @@ function showProgress(p: Progress): void {
 
 async function main(): Promise<void> {
   await loadLocale();
+  fillSounds(await invoke<Sound[]>("list_sounds"));
   current = await invoke<Settings>("get_settings");
   show(current);
   wireShortcut();

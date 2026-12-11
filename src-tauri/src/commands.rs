@@ -13,6 +13,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use crate::app::{AppState, idle_timeout};
 use crate::capture::{has_screen_recording, request_screen_recording};
 use crate::download::{Downloads, State as DownloadState, manifest_url};
+use crate::feedback::{self, Sound};
+use crate::locale::t;
 use crate::settings::{self, IDLE_CHOICES, Settings};
 use crate::tray::TrayItems;
 
@@ -222,6 +224,18 @@ pub fn open_repository() -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+/// The sounds the settings window offers, besides "None".
+#[tauri::command]
+pub fn list_sounds() -> Vec<Sound> {
+    feedback::list_sounds(&feedback::system_roots(), &t("sound.screenshot"))
+}
+
+/// Play a sound from the settings window. An unknown id plays nothing.
+#[tauri::command]
+pub fn preview_sound(id: String) {
+    feedback::play(&id);
 }
 
 /// The UI strings (`ui/locales/en.json`).

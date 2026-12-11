@@ -41,7 +41,7 @@ impl Window {
     fn size(self) -> (f64, f64) {
         match self {
             Window::FirstRun => (520.0, 560.0),
-            Window::Settings => (520.0, 660.0),
+            Window::Settings => (560.0, 720.0),
             Window::About => (460.0, 600.0),
         }
     }
