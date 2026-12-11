@@ -11,7 +11,7 @@ export interface TauriGlobal {
   event: {
     listen<T>(name: string, handler: (event: { payload: T }) => void): Promise<() => void>;
   };
-  window: { getCurrentWindow(): { close(): Promise<void> } };
+  window: { getCurrentWindow(): { close(): Promise<void>; show(): Promise<void>; setFocus(): Promise<void> } };
 }
 
 declare global {
@@ -29,6 +29,13 @@ export const invokeRaw = <T = unknown>(cmd: string, bytes: Uint8Array, headers: 
 
 export const listen = <T>(name: string, handler: (payload: T) => void): Promise<() => void> =>
   window.__TAURI__.event.listen<T>(name, (e) => handler(e.payload));
+
+/// Show this window, built hidden so the empty page is never seen. Call once the content is drawn.
+export async function revealWindow(): Promise<void> {
+  const w = window.__TAURI__.window.getCurrentWindow();
+  await w.show();
+  await w.setFocus();
+}
 
 export const closeWindow = (): Promise<void> => window.__TAURI__.window.getCurrentWindow().close();
 

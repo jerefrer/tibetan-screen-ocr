@@ -1,4 +1,4 @@
-import { formatBytes, invoke, invokeRaw, listen, loadLocale, prettyShortcut, t } from "./i18n";
+import { formatBytes, invoke, invokeRaw, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
 
 interface Settings {
   shortcut: string;
@@ -359,6 +359,7 @@ async function main(): Promise<void> {
   wireShortcut();
   wireControls();
   await showModel();
+  await revealWindow();
   await listen<Progress>("download-progress", showProgress);
   // The tray menu changes format and line breaks behind this window's back.
   await listen<Settings>("settings-changed", (s) => {

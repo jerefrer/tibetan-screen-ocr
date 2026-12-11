@@ -1,4 +1,8 @@
 //! The three windows: first run, settings, about. Fixed size, one of each, focused when already open.
+//!
+//! A window is built hidden and in the light theme (the pages have no dark theme), and the page shows it
+//! once its content is drawn (`revealWindow` in `ui/src/i18n.ts`). Otherwise macOS paints an empty window
+//! in the system's dark appearance first and the page replaces it a moment later.
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -65,6 +69,8 @@ pub fn open(app: &AppHandle, which: Window) {
             .maximizable(false)
             .minimizable(false)
             .center()
+            .visible(false)
+            .theme(Some(tauri::Theme::Light))
             .focused(true);
         // Settings looks like System Settings: no title bar, the traffic lights over the sidebar.
         #[cfg(target_os = "macos")]
@@ -83,10 +89,30 @@ pub fn open(app: &AppHandle, which: Window) {
                 if matches!(which, Window::Settings) {
                     hide_unused_window_buttons(&w);
                 }
-                let _ = w.set_focus();
+                show_if_page_never_does(&handle, which);
             }
             Err(e) => eprintln!("tibetan-screen-ocr: cannot open the {} window: {e}", which.label()),
         }
+    });
+}
+
+/// How long a page has to show its own window before it is shown anyway.
+const REVEAL_FALLBACK: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// A page that fails before drawing must not leave an invisible window behind: show it after a delay.
+fn show_if_page_never_does(app: &AppHandle, which: Window) {
+    let handle = app.clone();
+    let _ = std::thread::Builder::new().name("window-reveal".into()).spawn(move || {
+        std::thread::sleep(REVEAL_FALLBACK);
+        let main = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            if let Some(w) = main.get_webview_window(which.label())
+                && !w.is_visible().unwrap_or(true)
+            {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        });
     });
 }
 

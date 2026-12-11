@@ -229,3 +229,12 @@
 **Revisit if:** The sound lists grow past the window, or users want to manage many custom sounds.
 
 ---
+
+## 2026-12-11 — Seven bundled sounds, Drop 4 by default; windows shown once drawn
+**Chosen:** User decision: the app ships Kenney's four "drop" sounds (`app:drop1` … `app:drop4`, labelled Drop 1–4) and three error sounds (`app:buzz`, `app:balloon`, `app:deny`, from Freesound, all CC0); defaults are Drop 4 for success and Buzz for failure. The earlier `app:pop` id (= Drop 2) is gone: the app was not released, so no settings file outside Jérémy's needed migrating. Separately, every window is now built hidden and in the light theme, and its page shows it once its content is drawn, with a 1.5 s fallback in Rust.
+**Alternatives:** Keeping `app:pop` as an alias; giving the drops descriptive names.
+**Why:** Jérémy refers to the sounds by their Kenney numbers. The settings window used to open as an empty dark window (macOS in dark mode) before the light page replaced it.
+**Trade-offs:** Up to 1.5 s with no window if a page fails before drawing.
+**Revisit if:** A page legitimately needs longer than 1.5 s before it can draw.
+
+---
