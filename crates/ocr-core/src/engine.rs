@@ -2,7 +2,7 @@
 //! API key, and the client that sends it one image at a time.
 
 use std::ffi::OsString;
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -20,6 +20,22 @@ pub const CONTEXT_SIZE: u32 = 8192;
 const PROMPT_TEXT: &str = "Extract all Tibetan text. Preserve line breaks.";
 const FALLBACK_MEDIA_MARKER: &str = "<__media__>";
 const LOG_TAIL_LINES: usize = 20;
+const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Move `path` to `<name>.1` (replacing an older one) when it is larger than `max_bytes`.
+/// A missing file is fine.
+pub fn rotate_log(path: &Path, max_bytes: u64) -> std::io::Result<()> {
+    match std::fs::metadata(path) {
+        Ok(meta) if meta.len() > max_bytes => {
+            let mut rotated = path.as_os_str().to_owned();
+            rotated.push(".1");
+            std::fs::rename(path, rotated)
+        }
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -290,7 +306,12 @@ impl Engine {
         if let Some(dir) = cfg.log_path.parent() {
             std::fs::create_dir_all(dir).map_err(EngineError::Spawn)?;
         }
-        let log = File::create(&cfg.log_path).map_err(EngineError::Spawn)?;
+        rotate_log(&cfg.log_path, MAX_LOG_BYTES).map_err(EngineError::Spawn)?;
+        let log = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&cfg.log_path)
+            .map_err(EngineError::Spawn)?;
         let port = free_loopback_port().map_err(EngineError::Spawn)?;
         let api_key = random_key();
         let child = server_command(&cfg, port, &api_key)
@@ -384,6 +405,11 @@ impl Engine {
             .as_str()
             .map(str::to_owned)
             .ok_or_else(|| EngineError::BadResponse(format!("no `content` in {body}")))
+    }
+
+    /// False once the server process has exited.
+    pub fn is_running(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
     }
 
     pub fn pid(&self) -> u32 {
@@ -603,5 +629,25 @@ mod tests {
             envs.contains(&(OsStr::new("TSO_PARENT_PID"), Some(OsStr::new(&pid)))),
             "{envs:?}"
         );
+    }
+
+    #[test]
+    fn should_rotate_log_when_larger_than_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("engine.log");
+        std::fs::write(&log, vec![b'a'; 100]).unwrap();
+        rotate_log(&log, 50).unwrap();
+        assert!(!log.exists());
+        assert_eq!(std::fs::read(dir.path().join("engine.log.1")).unwrap().len(), 100);
+    }
+
+    #[test]
+    fn should_keep_log_when_smaller_than_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("engine.log");
+        std::fs::write(&log, b"abc").unwrap();
+        rotate_log(&log, 50).unwrap();
+        assert!(log.exists());
+        rotate_log(&dir.path().join("missing.log"), 50).unwrap();
     }
 }
