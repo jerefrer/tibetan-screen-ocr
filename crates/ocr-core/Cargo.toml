@@ -8,6 +8,7 @@ description = "Preprocessing, OCR engine supervision and command line for Tibeta
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }
+ewts = "1.1"
 
 [dev-dependencies]
 serde_json = "1"

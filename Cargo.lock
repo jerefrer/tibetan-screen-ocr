@@ -48,6 +48,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ewts"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36457375635c7886997aeb3cde0c8f56ddb9ffbf66e933b16f69ae21841a1046"
+
+[[package]]
 name = "fdeflate"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -135,6 +141,7 @@ dependencies = [
 name = "ocr-core"
 version = "0.1.0"
 dependencies = [
+ "ewts",
  "image",
  "serde",
  "serde_json",
