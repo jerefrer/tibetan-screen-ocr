@@ -23,6 +23,16 @@ jobs:
             exit 1
           fi
 
+      # Before the long build: a version without notes in CHANGELOG.md fails here.
+      - name: Read the release notes from CHANGELOG.md
+        id: notes
+        run: |
+          {
+            echo 'body<<CHANGELOG_NOTES_END'
+            scripts/release-notes.sh "${GITHUB_REF_NAME#v}"
+            echo 'CHANGELOG_NOTES_END'
+          } >> "$GITHUB_OUTPUT"
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
@@ -65,6 +75,8 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: Tibetan Screen OCR v__VERSION__
+          # Also the `notes` of latest.json, which the app's update window shows.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           args: --target ${{ env.TARGET }}
 
