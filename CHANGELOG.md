@@ -4,6 +4,20 @@ Each version's section is its release notes: the release workflow copies it to t
 the app's update window (`scripts/release-notes.sh`). Write it before tagging; a tag without a section
 fails the release. Inside a section, use `###` headings, lists, `**bold**` and `` `code` ``.
 
+## [0.3.0] - 2026-12-11
+
+Updates now come with a window that shows what changed, and the app can install them on its own.
+
+> **Still not ready for new installs.** The OCR model is a one-time download, and the place it downloads from is not published yet. On a Mac that does not already have the model, the first-run download fails. This release is for people who already have the app.
+
+### What's new
+
+- **An update window.** When a new version has been downloaded, a window opens with its release notes, and offers to restart now or later. "Check for updates…" in the menu bar opens it straight away, so you can follow the check and the download.
+- **Install updates automatically.** Tick it in the update window, the menu bar or the settings: the app then installs new versions by itself, restarting only when no capture is running and no window is open, and tells you which version is now running.
+- **The disk image is notarised too**, so it opens without a warning after a download.
+
+Updating from 0.2.0 still goes through the menu bar item "Restart to update to 0.3.0"; the update window is there from this version on.
+
 ## [0.2.0] - 2026-12-11
 
 The first release of the macOS menu bar app: press a shortcut, drag over Tibetan text anywhere on screen, and the recognised text is on your clipboard. Everything runs on your Mac; nothing you capture is sent anywhere.
