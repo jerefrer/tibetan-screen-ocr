@@ -7,6 +7,7 @@ use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -227,6 +228,23 @@ pub fn completion_body(media_marker: &str, png: &[u8]) -> Value {
     })
 }
 
+/// PIDs of the servers this process started and has not stopped yet.
+static LIVE_SERVERS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+/// Kill every server this process started. For signal handlers: a process ended by a signal does not
+/// run destructors, and the server would otherwise keep its memory and port.
+pub fn kill_live_servers() {
+    let pids = LIVE_SERVERS.lock().map(|v| v.clone()).unwrap_or_default();
+    for pid in pids {
+        let pid = pid.to_string();
+        let _ = if cfg!(windows) {
+            Command::new("taskkill").args(["/F", "/T", "/PID", &pid]).status()
+        } else {
+            Command::new("kill").args(["-9", &pid]).status()
+        };
+    }
+}
+
 /// A running engine. Dropping it stops the server.
 pub struct Engine {
     child: Child,
@@ -278,6 +296,9 @@ impl Engine {
             .stderr(log)
             .spawn()
             .map_err(EngineError::Spawn)?;
+        if let Ok(mut live) = LIVE_SERVERS.lock() {
+            live.push(child.id());
+        }
         let mut engine = Engine {
             child,
             port,
@@ -377,6 +398,9 @@ impl Drop for Engine {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if let Ok(mut live) = LIVE_SERVERS.lock() {
+            live.retain(|&pid| pid != self.child.id());
+        }
     }
 }
 

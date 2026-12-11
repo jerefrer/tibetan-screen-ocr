@@ -9,7 +9,7 @@ use std::time::Instant;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
-use crate::engine::{Engine, EngineConfig, ModelFiles, locate_server};
+use crate::engine::{Engine, EngineConfig, ModelFiles, kill_live_servers, locate_server};
 use crate::preprocess::{PrepInfo, encode_png, prepare};
 use crate::text::{OutputOptions, clean_output, format_output};
 
@@ -127,6 +127,11 @@ fn stem_of(path: &Path) -> String {
 }
 
 fn ocr(args: OcrArgs) -> ExitCode {
+    // Ctrl-C, SIGTERM (e.g. a script's timeout) or SIGHUP would otherwise leave the server running.
+    let _ = ctrlc::set_handler(|| {
+        kill_live_servers();
+        std::process::exit(130);
+    });
     let opts = OutputOptions {
         wylie: args.wylie,
         join_lines: args.join_lines,

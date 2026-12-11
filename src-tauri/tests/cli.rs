@@ -104,3 +104,75 @@ fn should_emit_json_with_one_entry_per_file() {
     assert!(files[2]["text"].is_null() && files[2]["error"].is_string());
     assert!(v["load_seconds"].as_f64().unwrap() > 0.0);
 }
+
+/// Waits up to `timeout` for `cond`.
+#[cfg(unix)]
+fn wait_for(timeout: std::time::Duration, mut cond: impl FnMut() -> bool) -> bool {
+    let deadline = std::time::Instant::now() + timeout;
+    while std::time::Instant::now() < deadline {
+        if cond() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    cond()
+}
+
+#[cfg(unix)]
+fn process_alive(pid: &str) -> bool {
+    Command::new("kill")
+        .args(["-0", pid])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+#[cfg(unix)]
+#[test]
+fn should_stop_server_when_cli_is_terminated() {
+    use std::os::unix::fs::PermissionsExt;
+    // A fake server that records its PID and never becomes ready, so the CLI is waiting on it.
+    let dir = tempfile::tempdir().unwrap();
+    let pid_file = dir.path().join("server.pid");
+    let server = dir.path().join("fake-server");
+    std::fs::write(
+        &server,
+        format!("#!/bin/sh\necho $$ > '{}'\nexec sleep 30\n", pid_file.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&server, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(dir.path().join("a-Q4_K_M.gguf"), b"").unwrap();
+    std::fs::write(dir.path().join("a-mmproj-f16.gguf"), b"").unwrap();
+
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_tibetan-screen-ocr"))
+        .current_dir(root())
+        .args(["ocr", "--model-dir", dir.path().to_str().unwrap(), PROSE])
+        .env("TSO_LLAMA_SERVER", &server)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    assert!(wait_for(std::time::Duration::from_secs(10), || {
+        std::fs::read_to_string(&pid_file).is_ok_and(|s| !s.trim().is_empty())
+    }));
+    let server_pid = std::fs::read_to_string(&pid_file).unwrap().trim().to_owned();
+
+    assert!(
+        Command::new("kill")
+            .args(["-TERM", &cli.id().to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+    cli.wait().unwrap();
+
+    let stopped = wait_for(std::time::Duration::from_secs(3), || !process_alive(&server_pid));
+    if !stopped {
+        let _ = Command::new("kill").args(["-9", &server_pid]).status();
+    }
+    assert!(
+        stopped,
+        "server {server_pid} still running after the CLI was terminated"
+    );
+}
