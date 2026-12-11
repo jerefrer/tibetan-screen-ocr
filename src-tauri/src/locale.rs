@@ -52,6 +52,9 @@ mod tests {
         "notify.failed",
         "notify.grant_screen_recording",
         "notify.shortcut_failed",
+        "notify.up_to_date",
+        "notify.update_ready",
+        "notify.update_failed",
         "error.server",
         "error.screencapture_run",
         "error.screencapture_failed",
@@ -65,7 +68,7 @@ mod tests {
     #[test]
     fn should_fill_placeholders_when_vars_given() {
         let s = t_with("tray.install_update", &[("version", "1.2.3")]);
-        assert_eq!(s, "Install update 1.2.3 and restart");
+        assert_eq!(s, "Restart to update to 1.2.3");
     }
 
     #[test]
@@ -83,6 +86,7 @@ mod tests {
             include_str!("capture.rs"),
             include_str!("windows.rs"),
             include_str!("commands.rs"),
+            include_str!("updates.rs"),
         ];
         for src in sources {
             for call in ["t(\"", "t_with(\""] {

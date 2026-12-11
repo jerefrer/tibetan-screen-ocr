@@ -157,3 +157,12 @@
 **Why:** Auto-save matches the tray menu, which also saves each click; a slot cleared before the terminal event avoids a "download already running" error on instant resume; compiled-in licences cannot go missing from the bundle.
 **Trade-offs:** The shortcut recorder cannot capture combinations macOS reserves; the first-run window shows progress only from the next event if opened mid-download; pause latency is one 64 KiB read.
 **Revisit if:** A second locale is added (add the selector), or users report the window missing progress after reopening mid-download.
+
+---
+
+## 2026-12-11 — Updater: one signing key, kept outside the repository, update downloaded before it is offered
+**Chosen:** Updates are signed with a Tauri minisign key pair generated on the maintainer's Mac and stored in `~/.tauri/tibetan-screen-ocr.key` (private, mode 600) with its password in `~/.tauri/tibetan-screen-ocr.key.password`; only the public key is in `tauri.conf.json`. CI will receive the key and password as the GitHub secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (not set yet). Checks run 30 s after launch and every 24 h when "Check for updates automatically" is on (read on each tick); an update is downloaded and verified in the background and only then offered in the tray as "Restart to update to X", so installing is instant. Manual checks always notify; automatic ones only when an update is ready.
+**Alternatives:** Offering the update first and downloading on click; a key per release; storing the key in the repository or only in CI.
+**Why:** An installed app trusts exactly one public key, so continuity of that key is what keeps existing installs updatable. Downloading ahead avoids a stalled menu click and a half-installed state.
+**Trade-offs:** Losing the private key or its password means no existing install can ever update again: the key and password must be backed up in the maintainer's password manager. The 24 h tick holds an update in memory (about 20 MB) until restart or quit.
+**Revisit if:** The project is handed over to BDRC: the hand-over must include this key and password, or a final release signed with the old key that ships a new public key. Also revisit if the key is suspected to be exposed.

@@ -20,7 +20,7 @@ CI into GitHub Releases and updated automatically.
 - [ ] One config file for app id, name, model manifest URL, update URL, signing (G8)
 - [x] Portable `llama-server` build for aarch64-apple-darwin (no `-mcpu=native`)
 - [ ] CI release workflow for aarch64-apple-darwin: patched server, Tauri bundle, Developer ID signing and notarisation (secrets added by Jérémy)
-- [ ] Tauri updater wired to GitHub Releases (signing key pair, `latest.json`), with a manual "Check for updates" in the tray
+- [x] Tauri updater wired to GitHub Releases (signing key pair, `latest.json`), with a manual "Check for updates" in the tray (code, key pair and signed bundle done; end-to-end update test is Task 10; GitHub secrets pending)
 
 ## Acceptance Criteria
 - Resident app with the engine stopped stays under 60 MB

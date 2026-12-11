@@ -24,6 +24,7 @@ use crate::flow::{CaptureOutcome, Effects, run_capture};
 use crate::locale::{t, t_with};
 use crate::settings::{self, Settings};
 use crate::tray::{self, TrayItems, id};
+use crate::updates::{self, Updates};
 use crate::windows::{self, Window};
 
 /// The user's settings and where they live, plus the flag that keeps captures from overlapping.
@@ -94,7 +95,7 @@ pub fn apply_menu_choice(app: &AppHandle, menu_id: &str) {
     }
 }
 
-fn notify(app: &AppHandle, body: String) {
+pub fn notify(app: &AppHandle, body: String) {
     let _ = app.notification().builder().title(t("notify.title")).body(body).show();
 }
 
@@ -203,6 +204,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::save_settings,
@@ -226,6 +228,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             let shortcut = loaded.shortcut.clone();
             // Managed before the shortcut is live, so a key press never finds the state missing.
             app.manage(Arc::new(Downloads::default()));
+            app.manage(Updates::default());
             app.manage(AppState {
                 settings: Mutex::new(loaded),
                 path,
@@ -239,6 +242,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
                 windows::open(&handle, Window::FirstRun);
             }
             handle_args(&handle, &first_args);
+            updates::spawn_checks(handle.clone());
             Ok(())
         })
         .build(tauri::generate_context!());

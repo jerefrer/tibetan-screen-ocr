@@ -6,6 +6,7 @@ mod flow;
 mod locale;
 mod settings;
 mod tray;
+mod updates;
 mod windows;
 
 use std::process::ExitCode;

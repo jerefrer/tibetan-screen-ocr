@@ -113,9 +113,34 @@ pub fn build_menu(
     Ok((menu, items))
 }
 
+/// The menu itself, kept so an item can be added to it once an update is ready.
+struct TrayMenu(Menu<tauri::Wry>);
+
+/// Put the "restart to update" item right after "Check for updates" (or relabel it when present).
+pub fn show_install_update(app: &AppHandle, label: &str) {
+    let Some(menu) = app.try_state::<TrayMenu>() else {
+        return;
+    };
+    let menu = &menu.0;
+    if let Some(existing) = menu.get(id::INSTALL_UPDATE).and_then(|k| k.as_menuitem().cloned()) {
+        let _ = existing.set_text(label);
+        return;
+    }
+    let Ok(item) = MenuItem::with_id(app, id::INSTALL_UPDATE, label, true, None::<&str>) else {
+        return;
+    };
+    let after_check = menu
+        .items()
+        .ok()
+        .and_then(|all| all.iter().position(|i| i.id().as_ref() == id::CHECK_UPDATES))
+        .map_or(0, |at| at + 1);
+    let _ = menu.insert(&item, after_check);
+}
+
 pub fn build(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
     let (menu, items) = build_menu(app, settings, None)?;
     app.manage(items);
+    app.manage(TrayMenu(menu.clone()));
     TrayIconBuilder::with_id(TRAY_ID)
         .icon_templated(icon(EngineState::Stopped))
         .menu(&menu)
@@ -144,7 +169,8 @@ fn on_menu(app: &AppHandle, menu_id: &str) {
         }
         id::ABOUT => windows::open(app, Window::About),
         id::SETTINGS => windows::open(app, Window::Settings),
-        // The update items are wired in Task 8.
+        id::CHECK_UPDATES => crate::updates::check_now(app.clone(), true),
+        id::INSTALL_UPDATE => crate::updates::install_and_restart(app.clone()),
         _ => {}
     }
 }

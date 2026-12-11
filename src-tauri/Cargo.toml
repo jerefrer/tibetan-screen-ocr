@@ -21,6 +21,7 @@ tauri-plugin-global-shortcut = "2.4"
 tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-notification = "2.8"
 tauri-plugin-autostart = "2.7"
+tauri-plugin-updater = "2"
 
 [dev-dependencies]
 sha2 = "0.10"
