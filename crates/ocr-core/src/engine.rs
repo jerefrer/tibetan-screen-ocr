@@ -186,6 +186,29 @@ pub fn server_args(cfg: &EngineConfig, port: u16, api_key: &str) -> Vec<OsString
     args
 }
 
+/// Names among `keys` that llama.cpp would read as its own settings (`LLAMA_ARG_*`, `LLAMA_API_KEY`...).
+pub fn inherited_llama_vars<I: IntoIterator<Item = OsString>>(keys: I) -> Vec<OsString> {
+    keys.into_iter()
+        .filter(|k| k.to_string_lossy().starts_with("LLAMA_"))
+        .collect()
+}
+
+/// The server process, isolated from the user's own llama.cpp settings: inherited `LLAMA_*` variables
+/// are removed (an `LLAMA_API_KEY` would add a second, known key) and the user-level `config.ini` is
+/// looked up in the app's folder instead of `~/.config/llama.cpp` (`%APPDATA%` on Windows).
+pub fn server_command(cfg: &EngineConfig, port: u16, api_key: &str) -> Command {
+    let mut cmd = Command::new(&cfg.server);
+    cmd.args(server_args(cfg, port, api_key))
+        .env("MTMD_SEQUENTIAL_IMAGE_POS", "1");
+    for key in inherited_llama_vars(std::env::vars_os().map(|(k, _)| k)) {
+        cmd.env_remove(key);
+    }
+    if let Some(app_dir) = cfg.log_path.parent() {
+        cmd.env(if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" }, app_dir);
+    }
+    cmd
+}
+
 /// Request body for `/completion`, with the decoding settings the spike validated.
 pub fn completion_body(media_marker: &str, png: &[u8]) -> Value {
     json!({
@@ -249,9 +272,7 @@ impl Engine {
         let log = File::create(&cfg.log_path).map_err(EngineError::Spawn)?;
         let port = free_loopback_port().map_err(EngineError::Spawn)?;
         let api_key = random_key();
-        let child = Command::new(&cfg.server)
-            .args(server_args(&cfg, port, &api_key))
-            .env("MTMD_SEQUENTIAL_IMAGE_POS", "1")
+        let child = server_command(&cfg, port, &api_key)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log)
@@ -361,6 +382,8 @@ impl Drop for Engine {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
+
     use super::*;
 
     fn cfg(gpu_layers: u32) -> EngineConfig {
@@ -512,5 +535,35 @@ mod tests {
     fn should_skip_directories_when_locating_server() {
         let dir = tempfile::tempdir().unwrap();
         assert!(locate_server_in(&[dir.path().to_path_buf()]).is_err());
+    }
+
+    #[test]
+    fn should_strip_inherited_llama_variables() {
+        let keys = [
+            "LLAMA_API_KEY",
+            "LLAMA_ARG_HOST",
+            "PATH",
+            "HOME",
+            "MTMD_SEQUENTIAL_IMAGE_POS",
+        ]
+        .map(OsString::from);
+        assert_eq!(
+            inherited_llama_vars(keys),
+            vec![OsString::from("LLAMA_API_KEY"), OsString::from("LLAMA_ARG_HOST")]
+        );
+    }
+
+    #[test]
+    fn should_point_server_config_lookup_at_app_folder() {
+        let c = cfg(99);
+        let cmd = server_command(&c, 1, "k");
+        let envs: Vec<_> = cmd.get_envs().collect();
+        let config_var = if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" };
+        let expected = c.log_path.parent().unwrap().as_os_str();
+        assert!(envs.contains(&(OsStr::new(config_var), Some(expected))), "{envs:?}");
+        assert!(
+            envs.contains(&(OsStr::new("MTMD_SEQUENTIAL_IMAGE_POS"), Some(OsStr::new("1")))),
+            "{envs:?}"
+        );
     }
 }
