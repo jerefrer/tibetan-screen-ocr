@@ -1,5 +1,5 @@
 # Phase 02 — Tray app on macOS
-Status: ACTIVE
+Status: DONE
 
 ## Goal
 A signed and notarised macOS (Apple Silicon) tray app: shortcut → native region selector → text on the
@@ -20,7 +20,7 @@ CI into GitHub Releases and updated automatically.
 - [x] One config file for app id, name, model manifest URL, update URL, signing (G8)
 - [x] Portable `llama-server` build for aarch64-apple-darwin (no `-mcpu=native`)
 - [x] CI release workflow for aarch64-apple-darwin: patched server, Tauri bundle, Developer ID signing and notarisation (v0.2.0 built, signed, notarised and published on 2026-12-11)
-- [ ] Notarise and staple the .dmg too (v0.2.0's .dmg is signed but not notarised; workflow step added, untested until the next tag run)
+- [x] Notarise and staple the .dmg too (v0.2.0's .dmg was signed only; v0.3.0's is notarised and stapled, accepted by Gatekeeper)
 - [x] Update window: release notes from `CHANGELOG.md`, progress of a manual check, "Install updates automatically" (restart while idle); tested with a local 0.1.9 bundle updating itself to 0.2.0
 - [x] Tauri updater wired to GitHub Releases (signing key pair, `latest.json`), with a manual "Check for updates" in the tray (code, key pair and signed bundle done; end-to-end update test is Task 10; GitHub secrets pending)
 
@@ -37,3 +37,4 @@ CI into GitHub Releases and updated automatically.
 - 2026-12-11 — User decision: the memory criterion is the memory footprint (24 MB at rest), not the RSS (101 MB).
 - 2026-12-11 — User decision: our own update window on Tauri's updater rather than Sparkle; "Install updates automatically" restarts the app while idle.
 - 2026-12-11 — Checked by Jérémy on v0.2.0: update from 0.1.0 kept the Screen Recording permission; about 0.5 s per capture once loaded; cancel and no-text leave the clipboard alone; engine stopped one minute after the last capture with a 1-minute timeout.
+- 2026-12-11 — Phase closed with v0.3.0: every acceptance criterion met (memory footprint 24 MB at rest; updates 0.1.0 → 0.2.0 by hand and 0.1.9 → 0.2.0 unattended on a local bundle; notarised .dmg).

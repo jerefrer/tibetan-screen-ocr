@@ -44,6 +44,8 @@ jobs:
 
       - run: npm ci
 
+      # Usually restored from the cache the CI workflow saves on main (same key): a tag cannot read
+      # the cache of an earlier tag.
       - name: Cache the llama.cpp build
         uses: actions/cache@v4
         with:
