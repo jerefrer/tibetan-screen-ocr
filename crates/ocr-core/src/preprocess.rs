@@ -289,8 +289,9 @@ pub fn prepare_bands(img: &DynamicImage) -> Vec<(RgbImage, PrepInfo)> {
         .into_iter()
         .map(|(top, bottom)| {
             // Cut from the already inverted page, so every strip is judged on dark-on-light text.
-            let strip =
-                DynamicImage::ImageRgb8(image::imageops::crop_imm(&rgb, 0, top, rgb.width(), bottom - top).to_image());
+            let strip = DynamicImage::ImageRgb8(
+                image::imageops::crop_imm(&rgb, 0, top, rgb.width(), bottom - top).to_image(),
+            );
             let (out, mut info) = prepare(&strip);
             info.inverted = inverted;
             info.bands = count;
@@ -541,11 +542,7 @@ mod tests {
         let prepared = prepare_bands(&rgb_from_gray(&g));
         assert_eq!(prepared.len(), bands.len());
         for (out, info) in &prepared {
-            assert!(
-                (out.width() * out.height()) as f64 <= MAX_PIXELS,
-                "{:?}",
-                out.dimensions()
-            );
+            assert!((out.width() * out.height()) as f64 <= MAX_PIXELS, "{:?}", out.dimensions());
             assert_eq!(info.bands, bands.len());
         }
     }

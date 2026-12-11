@@ -306,7 +306,8 @@ impl Engine {
         if let Some(dir) = cfg.log_path.parent() {
             std::fs::create_dir_all(dir).map_err(EngineError::Spawn)?;
         }
-        rotate_log(&cfg.log_path, MAX_LOG_BYTES).map_err(EngineError::Spawn)?;
+        // A log that cannot be rotated only grows; it must not keep the engine from starting.
+        let _ = rotate_log(&cfg.log_path, MAX_LOG_BYTES);
         let log = OpenOptions::new()
             .create(true)
             .append(true)

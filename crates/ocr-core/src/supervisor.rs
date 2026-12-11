@@ -52,13 +52,18 @@ impl EngineState {
 struct Inner {
     backend: Option<Box<dyn OcrBackend>>,
     last_used: Instant,
-    idle: Option<Duration>,
 }
 
 struct Shared {
     factory: BackendFactory,
     on_state: Arc<dyn Fn(EngineState) + Send + Sync>,
+    /// Held for a whole request: this is what serialises requests. `on_state` runs under it, so a callback
+    /// may call `state`, `set_idle_timeout` and `stop` but must not call `ocr_png`.
     inner: Mutex<Inner>,
+    /// Apart from `inner`, so changing it never waits for a running request.
+    idle: Mutex<Option<Duration>>,
+    /// `stop` was asked while a request held `inner`; the request honours it when it ends.
+    stop_pending: AtomicBool,
     state: AtomicU8,
     poll_ms: AtomicU64,
     watcher_started: AtomicBool,
@@ -125,8 +130,9 @@ impl Supervisor {
                 inner: Mutex::new(Inner {
                     backend: None,
                     last_used: Instant::now(),
-                    idle,
                 }),
+                idle: Mutex::new(idle),
+                stop_pending: AtomicBool::new(false),
                 state: AtomicU8::new(EngineState::Stopped.to_u8()),
                 poll_ms: AtomicU64::new(1000),
                 watcher_started: AtomicBool::new(false),
@@ -147,14 +153,18 @@ impl Supervisor {
     }
 
     pub fn set_idle_timeout(&self, idle: Option<Duration>) {
-        lock(&self.shared.inner).idle = idle;
+        *self.shared.idle.lock().unwrap_or_else(|e| e.into_inner()) = idle;
     }
 
     /// Stop the engine now (it starts again on the next request).
     pub fn stop(&self) {
-        let mut inner = lock(&self.shared.inner);
-        if inner.backend.is_some() {
-            self.shared.drop_backend(&mut inner);
+        self.shared.stop_pending.store(true, Ordering::SeqCst);
+        // Busy (or called from a state callback): the running request drops the backend when it ends.
+        if let Ok(mut inner) = self.shared.inner.try_lock() {
+            self.shared.stop_pending.store(false, Ordering::SeqCst);
+            if inner.backend.is_some() {
+                self.shared.drop_backend(&mut inner);
+            }
         }
     }
 
@@ -164,6 +174,7 @@ impl Supervisor {
         self.ensure_watcher();
         let shared = &self.shared;
         let mut inner = lock(&shared.inner);
+        shared.stop_pending.store(false, Ordering::SeqCst);
         if let Some(b) = inner.backend.as_mut()
             && !b.is_running()
         {
@@ -178,7 +189,8 @@ impl Supervisor {
             shared.start_backend(&mut inner)?;
             result = shared.call(&mut inner, png);
         }
-        if inner.backend.as_mut().is_some_and(|b| !b.is_running()) {
+        let stop = shared.stop_pending.swap(false, Ordering::SeqCst);
+        if stop || inner.backend.as_mut().is_some_and(|b| !b.is_running()) {
             shared.drop_backend(&mut inner);
         } else {
             shared.set_state(EngineState::Ready);
@@ -195,9 +207,11 @@ impl Supervisor {
         let weak: Weak<Shared> = Arc::downgrade(&self.shared);
         thread::spawn(move || {
             loop {
-                let Some(shared) = weak.upgrade() else { return };
-                thread::sleep(Duration::from_millis(shared.poll_ms.load(Ordering::SeqCst)));
-                drop(shared);
+                // Do not keep the supervisor alive while asleep.
+                let Some(poll_ms) = weak.upgrade().map(|s| s.poll_ms.load(Ordering::SeqCst)) else {
+                    return;
+                };
+                thread::sleep(Duration::from_millis(poll_ms));
                 let Some(shared) = weak.upgrade() else { return };
                 // A request in progress holds the lock: the engine is not idle then.
                 let mut inner = match shared.inner.try_lock() {
@@ -205,7 +219,8 @@ impl Supervisor {
                     Err(TryLockError::Poisoned(e)) => e.into_inner(),
                     Err(TryLockError::WouldBlock) => continue,
                 };
-                if let Some(idle) = inner.idle
+                let idle = *shared.idle.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(idle) = idle
                     && inner.backend.is_some()
                     && inner.last_used.elapsed() >= idle
                 {
@@ -377,5 +392,63 @@ mod tests {
             *states.lock().unwrap(),
             vec![EngineState::Loading, EngineState::Busy, EngineState::Ready]
         );
+    }
+
+    #[test]
+    fn should_drop_backend_and_stop_watcher_when_last_supervisor_dropped() {
+        let (sup, stats, _) = setup(None);
+        sup.ocr_png(b"x").unwrap();
+        let weak = Arc::downgrade(&sup.shared);
+        drop(sup);
+        for _ in 0..50 {
+            if weak.upgrade().is_none() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(weak.upgrade().is_none(), "the watcher still holds the supervisor");
+        assert_eq!(stats.drops.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn should_not_deadlock_when_state_callback_uses_the_supervisor() {
+        let stats = Arc::new(Stats::default());
+        let fs = stats.clone();
+        let factory: BackendFactory = Box::new(move || {
+            Ok(Box::new(Fake {
+                stats: fs.clone(),
+                alive: true,
+            }))
+        });
+        let slot: Arc<Mutex<Option<Supervisor>>> = Arc::new(Mutex::new(None));
+        let in_cb = slot.clone();
+        let on_state: Arc<dyn Fn(EngineState) + Send + Sync> = Arc::new(move |_| {
+            if let Some(sup) = in_cb.lock().unwrap().as_ref() {
+                let _ = sup.state();
+                sup.set_idle_timeout(Some(Duration::from_secs(60)));
+                sup.stop();
+            }
+        });
+        let sup = Supervisor::new(factory, None, on_state);
+        *slot.lock().unwrap() = Some(sup.clone());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let worker = sup.clone();
+        thread::spawn(move || tx.send(worker.ocr_png(b"x")).ok());
+        let res = rx.recv_timeout(Duration::from_secs(5)).expect("deadlock in on_state");
+        assert_eq!(res.unwrap(), "text");
+        *slot.lock().unwrap() = None;
+    }
+
+    #[test]
+    fn should_return_promptly_when_idle_timeout_is_set_during_a_request() {
+        let (sup, stats, _) = setup(None);
+        stats.call_delay_ms.store(1500, Ordering::SeqCst);
+        let worker = sup.clone();
+        let t = thread::spawn(move || worker.ocr_png(b"x").unwrap());
+        thread::sleep(Duration::from_millis(300));
+        let started = std::time::Instant::now();
+        sup.set_idle_timeout(Some(Duration::from_secs(5)));
+        assert!(started.elapsed() < Duration::from_millis(500), "{:?}", started.elapsed());
+        t.join().unwrap();
     }
 }
