@@ -296,3 +296,57 @@ body.settings {
   line-height: 1;
 }
 .chip-wrap:hover .chip-remove, .chip-wrap:focus-within .chip-remove { display: inline-flex; }
+
+/* Software update: icon and title on top, the release notes in a scrolling box, the choice and the
+   buttons at the bottom, like the usual macOS update window. */
+body.update {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 18px 20px 16px;
+  overflow: hidden;
+}
+.update-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.update-head img { flex: 0 0 auto; }
+.update-head h1 { margin: 0 0 3px; }
+.update-head p { margin: 0; }
+.update-progress { margin: 4px 0 12px; }
+.update-progress .help { margin-top: 4px; }
+.update-notes {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  overflow: auto;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: auto;
+}
+.update-notes h2 { margin: 0 0 6px; }
+.update-notes h3 { font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+.update-notes p { margin: 0 0 8px; }
+.update-notes p.quote { padding-left: 10px; border-left: 3px solid var(--accent); color: var(--muted); }
+.update-notes ul {
+  list-style: disc;
+  margin: 0 0 8px;
+  padding: 0 0 0 18px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.update-notes ul li { margin: 0 0 3px; padding: 0; }
+.update-notes ul li + li { border-top: 0; }
+.update-notes code { font: 12px ui-monospace, Menlo, monospace; }
+.update-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+}
+.update-foot .buttons { margin-top: 0; }
+/* Without release notes the window shrinks to its content (`fitWindow` in update.ts). */
+body.update.compact { height: auto; }
+body.update.compact .update-foot { margin-top: 14px; }
+.update-foot .check { display: flex; align-items: center; gap: 6px; }
+.update-foot .check input { margin: 0; }

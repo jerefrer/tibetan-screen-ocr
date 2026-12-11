@@ -1,4 +1,5 @@
-// Bundles ui/src/*.ts (one per window; i18n.ts is shared, not an entry) into ui/dist/ and copies the static files next to them.
+// Bundles ui/src/*.ts (one per window; i18n.ts is shared, not an entry) into ui/dist/ and copies the static files
+// (pages, images, styles, strings) next to them.
 import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +19,6 @@ if (entries.length > 0) {
 }
 
 for (const f of readdirSync(root)) {
-  if (f.endsWith(".html") || f === "style.css") cpSync(join(root, f), join(dist, f));
+  if (f.endsWith(".html") || f.endsWith(".png") || f === "style.css") cpSync(join(root, f), join(dist, f));
 }
 cpSync(join(root, "locales"), join(dist, "locales"), { recursive: true });

@@ -23,6 +23,7 @@ pub mod id {
     pub const KEEP_LINES: &str = "keep-lines";
     pub const SETTINGS: &str = "settings";
     pub const CHECK_UPDATES: &str = "check-updates";
+    pub const AUTO_INSTALL: &str = "auto-install";
     pub const INSTALL_UPDATE: &str = "install-update";
     pub const OPEN_LOGS: &str = "open-logs";
     pub const ABOUT: &str = "about";
@@ -115,6 +116,7 @@ pub struct TrayItems {
     unicode: CheckMenuItem<tauri::Wry>,
     wylie: CheckMenuItem<tauri::Wry>,
     keep_lines: CheckMenuItem<tauri::Wry>,
+    auto_install: CheckMenuItem<tauri::Wry>,
 }
 
 impl TrayItems {
@@ -123,6 +125,7 @@ impl TrayItems {
         let _ = self.unicode.set_checked(!s.wylie);
         let _ = self.wylie.set_checked(s.wylie);
         let _ = self.keep_lines.set_checked(!s.join_lines);
+        let _ = self.auto_install.set_checked(s.installs_updates_automatically());
     }
 }
 
@@ -140,6 +143,11 @@ pub fn build_menu(
         unicode: check(id::FORMAT_UNICODE, "tray.format_unicode", !settings.wylie)?,
         wylie: check(id::FORMAT_WYLIE, "tray.format_wylie", settings.wylie)?,
         keep_lines: check(id::KEEP_LINES, "tray.keep_lines", !settings.join_lines)?,
+        auto_install: check(
+            id::AUTO_INSTALL,
+            "tray.auto_install",
+            settings.installs_updates_automatically(),
+        )?,
     };
     let mut menu = MenuBuilder::new(app)
         .item(&MenuItem::with_id(
@@ -167,7 +175,8 @@ pub fn build_menu(
             t("tray.check_updates"),
             true,
             None::<&str>,
-        )?);
+        )?)
+        .item(&items.auto_install);
     if let Some(version) = update_version {
         let label = t_with("tray.install_update", &[("version", version)]);
         menu = menu.item(&MenuItem::with_id(app, id::INSTALL_UPDATE, label, true, None::<&str>)?);
@@ -190,7 +199,8 @@ pub fn build_menu(
 /// The menu itself, kept so an item can be added to it once an update is ready.
 struct TrayMenu(Menu<tauri::Wry>);
 
-/// Put the "restart to update" item right after "Check for updates" (or relabel it when present).
+/// Put the "restart to update" item right after "Install updates automatically" (or relabel it when
+/// present).
 pub fn show_install_update(app: &AppHandle, label: &str) {
     let Some(menu) = app.try_state::<TrayMenu>() else {
         return;
@@ -203,12 +213,12 @@ pub fn show_install_update(app: &AppHandle, label: &str) {
     let Ok(item) = MenuItem::with_id(app, id::INSTALL_UPDATE, label, true, None::<&str>) else {
         return;
     };
-    let after_check = menu
+    let after_auto = menu
         .items()
         .ok()
-        .and_then(|all| all.iter().position(|i| i.id().as_ref() == id::CHECK_UPDATES))
+        .and_then(|all| all.iter().position(|i| i.id().as_ref() == id::AUTO_INSTALL))
         .map_or(0, |at| at + 1);
-    let _ = menu.insert(&item, after_check);
+    let _ = menu.insert(&item, after_auto);
 }
 
 pub fn build(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
@@ -237,7 +247,9 @@ fn on_menu(app: &AppHandle, menu_id: &str) {
         // The engine is stopped on `RunEvent::Exit`, which `exit` leads to.
         id::QUIT => app.exit(0),
         id::CAPTURE => crate::app::start_capture(app),
-        id::FORMAT_UNICODE | id::FORMAT_WYLIE | id::KEEP_LINES => crate::app::apply_menu_choice(app, menu_id),
+        id::FORMAT_UNICODE | id::FORMAT_WYLIE | id::KEEP_LINES | id::AUTO_INSTALL => {
+            crate::app::apply_menu_choice(app, menu_id)
+        }
         id::OPEN_LOGS => {
             if let Some(dir) = log_path().parent() {
                 let _ = std::process::Command::new("open").arg(dir).spawn();
@@ -245,8 +257,8 @@ fn on_menu(app: &AppHandle, menu_id: &str) {
         }
         id::ABOUT => windows::open(app, Window::About),
         id::SETTINGS => windows::open(app, Window::Settings),
-        id::CHECK_UPDATES => crate::updates::check_now(app.clone(), true),
-        id::INSTALL_UPDATE => crate::updates::install_and_restart(app.clone()),
+        id::CHECK_UPDATES => crate::updates::check_now(app.clone()),
+        id::INSTALL_UPDATE => crate::updates::install_and_restart(app, false),
         _ => {}
     }
 }

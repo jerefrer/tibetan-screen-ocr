@@ -19,6 +19,7 @@ use crate::feedback::{self, Sound};
 use crate::locale::{t, t_with};
 use crate::settings::{self, IDLE_CHOICES, Settings};
 use crate::tray::TrayItems;
+use crate::updates;
 
 /// Refuse values the settings window never offers.
 fn validate(s: &Settings) -> Result<(), String> {
@@ -50,7 +51,11 @@ pub fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings)
     let changed = applog::changed_settings(&state.settings(), &settings).join(", ");
     let result = apply_settings(&app, &state, settings);
     match &result {
-        Ok(()) => applog::log(&format!("settings: saved ({changed})")),
+        Ok(()) => {
+            applog::log(&format!("settings: saved ({changed})"));
+            // The update window shows "install updates automatically" too.
+            let _ = app.emit("settings-changed", &*state.settings());
+        }
         Err(e) => applog::log(&format!("settings: could not save ({changed}): {e}")),
     }
     result
@@ -349,6 +354,37 @@ pub fn remove_custom_sound(app: AppHandle, state: State<AppState>, id: String) -
 #[tauri::command]
 pub fn preview_sound(id: String) {
     feedback::play(&id);
+}
+
+/// What the update window shows now; changes arrive with the `update-status` event.
+#[tauri::command]
+pub fn update_status(app: AppHandle) -> updates::Status {
+    updates::status(&app)
+}
+
+/// The update window's "Restart now".
+#[tauri::command]
+pub fn install_update(app: AppHandle) {
+    updates::install_and_restart(&app, false);
+}
+
+/// The update window's "Try again".
+#[tauri::command]
+pub fn check_for_updates(app: AppHandle) {
+    updates::check_now(app);
+}
+
+/// The update window's "Install updates automatically". Ticking it turns the automatic checks on too.
+#[tauri::command]
+pub fn set_auto_install(app: AppHandle, on: bool) {
+    crate::app::change_settings(&app, "the update window", |s| {
+        let before = s.clone();
+        s.auto_install = on;
+        if on {
+            s.check_updates = true;
+        }
+        *s != before
+    });
 }
 
 /// The UI strings (`ui/locales/en.json`).

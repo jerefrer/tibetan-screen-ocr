@@ -1,4 +1,4 @@
-//! The three windows: first run, settings, about. Fixed size, one of each, focused when already open.
+//! The four windows: first run, settings, about, software update. Fixed size, one of each, focused when already open.
 //!
 //! A window is built hidden and in the light theme (the pages have no dark theme), and the page shows it
 //! once its content is drawn (`revealWindow` in `ui/src/i18n.ts`). Otherwise macOS paints an empty window
@@ -13,6 +13,7 @@ pub enum Window {
     FirstRun,
     Settings,
     About,
+    Update,
 }
 
 impl Window {
@@ -21,6 +22,7 @@ impl Window {
             Window::FirstRun => "first-run",
             Window::Settings => "settings",
             Window::About => "about",
+            Window::Update => "update",
         }
     }
 
@@ -29,6 +31,7 @@ impl Window {
             Window::FirstRun => "first-run.html",
             Window::Settings => "settings.html",
             Window::About => "about.html",
+            Window::Update => "update.html",
         }
     }
 
@@ -37,16 +40,19 @@ impl Window {
             Window::FirstRun => t("first_run.title"),
             Window::Settings => t("settings.title"),
             Window::About => t("about.title"),
+            Window::Update => t("update.title"),
         }
     }
 
     /// Inner size in points. Settings and first run fit their content without scrolling at the default
-    /// text size (checked with a download in progress); about scrolls only with both licences open.
+    /// text size (checked with a download in progress); about scrolls only with both licences open, and
+    /// update scrolls its release notes (and shrinks to fit when it has none: `fitWindow` in update.ts).
     fn size(self) -> (f64, f64) {
         match self {
             Window::FirstRun => (520.0, 560.0),
             Window::Settings => (760.0, 600.0),
             Window::About => (460.0, 600.0),
+            Window::Update => (520.0, 440.0),
         }
     }
 }
@@ -86,7 +92,7 @@ pub fn open(app: &AppHandle, which: Window) {
             // A tray-only app is not frontmost by itself; without this the window opens behind others.
             Ok(w) => {
                 #[cfg(target_os = "macos")]
-                if matches!(which, Window::Settings) {
+                if matches!(which, Window::Settings | Window::Update) {
                     hide_unused_window_buttons(&w);
                 }
                 show_if_page_never_does(&handle, which);
@@ -116,8 +122,8 @@ fn show_if_page_never_does(app: &AppHandle, which: Window) {
     });
 }
 
-/// Hide the minimise and zoom buttons, which a fixed-size settings window greys out: System Settings
-/// shows only the close button that works.
+/// Hide the minimise and zoom buttons, which a fixed-size window greys out: System Settings and the
+/// usual software-update window show only the close button that works.
 #[cfg(target_os = "macos")]
 fn hide_unused_window_buttons(w: &tauri::WebviewWindow) {
     use objc2_app_kit::{NSWindow, NSWindowButton};

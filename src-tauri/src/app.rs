@@ -66,29 +66,43 @@ pub fn idle_timeout(minutes: Option<u32>) -> Option<Duration> {
     minutes.map(|m| Duration::from_secs(u64::from(m) * 60))
 }
 
-/// Apply a tray format choice. The two formats are mutually exclusive; "keep line breaks" is the
-/// opposite of `join_lines`. Returns whether anything changed.
+/// Apply a tray choice. The two formats are mutually exclusive; "keep line breaks" is the opposite of
+/// `join_lines`; ticking "install updates automatically" turns the automatic checks on as well, since
+/// they are what finds the updates. Returns whether anything changed.
 fn apply_choice(s: &mut Settings, menu_id: &str) -> bool {
     let before = s.clone();
     match menu_id {
         id::FORMAT_UNICODE => s.wylie = false,
         id::FORMAT_WYLIE => s.wylie = true,
         id::KEEP_LINES => s.join_lines = !s.join_lines,
+        id::AUTO_INSTALL => {
+            let on = !s.installs_updates_automatically();
+            s.auto_install = on;
+            if on {
+                s.check_updates = true;
+            }
+        }
         _ => {}
     }
     *s != before
 }
 
-/// A format or line-break item was clicked: update, persist and re-mirror the menu.
+/// A check item of the menu was clicked: update, persist and re-mirror the menu.
 pub fn apply_menu_choice(app: &AppHandle, menu_id: &str) {
+    change_settings(app, "the menu", |s| apply_choice(s, menu_id));
+}
+
+/// Change the settings from outside the settings window (the menu, the update window): persist, put the
+/// menu back in line, and tell the open windows. `change` returns whether it changed anything.
+pub fn change_settings(app: &AppHandle, from: &str, change: impl FnOnce(&mut Settings) -> bool) {
     let state = app.state::<AppState>();
     let snapshot = {
         let mut s = state.settings();
         let before = s.clone();
-        if apply_choice(&mut s, menu_id) {
+        if change(&mut s) {
             let changed = applog::changed_settings(&before, &s).join(", ");
             match settings::save(&state.path, &s) {
-                Ok(()) => applog::log(&format!("settings: saved from the menu ({changed})")),
+                Ok(()) => applog::log(&format!("settings: saved from {from} ({changed})")),
                 Err(e) => {
                     eprintln!("tibetan-screen-ocr: cannot save settings: {e}");
                     applog::log(&format!("settings: could not save ({changed}): {e}"));
@@ -101,7 +115,7 @@ pub fn apply_menu_choice(app: &AppHandle, menu_id: &str) {
     if let Some(items) = app.try_state::<TrayItems>() {
         items.sync(&snapshot);
     }
-    // An open settings window must follow the tray.
+    // Open windows must follow.
     let _ = app.emit("settings-changed", &snapshot);
 }
 
@@ -265,6 +279,10 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::preview_sound,
             commands::add_custom_sound,
             commands::remove_custom_sound,
+            commands::update_status,
+            commands::install_update,
+            commands::check_for_updates,
+            commands::set_auto_install,
         ])
         .setup(move |app| {
             app.set_activation_policy(ActivationPolicy::Accessory);
@@ -294,7 +312,9 @@ pub fn run(args: Vec<String>) -> ExitCode {
                 windows::open(&handle, Window::FirstRun);
             }
             handle_args(&handle, &first_args);
+            updates::announce_unattended_update(&handle);
             updates::spawn_checks(handle.clone());
+            updates::spawn_unattended_installs(handle.clone());
             Ok(())
         })
         .build(tauri::generate_context!());
@@ -355,6 +375,19 @@ mod tests {
         assert!(s.join_lines);
         assert!(apply_choice(&mut s, id::KEEP_LINES));
         assert!(!s.join_lines);
+    }
+
+    #[test]
+    fn should_turn_automatic_checks_on_too_when_auto_install_is_ticked() {
+        let mut s = Settings {
+            check_updates: false,
+            ..Settings::default()
+        };
+        assert!(apply_choice(&mut s, id::AUTO_INSTALL));
+        assert!(s.auto_install && s.check_updates);
+        assert!(apply_choice(&mut s, id::AUTO_INSTALL));
+        assert!(!s.auto_install);
+        assert!(s.check_updates, "unticking leaves the checks alone");
     }
 
     #[test]

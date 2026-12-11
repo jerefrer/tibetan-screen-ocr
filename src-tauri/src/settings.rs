@@ -24,6 +24,8 @@ pub struct Settings {
     pub join_lines: bool,
     pub start_at_login: bool,
     pub check_updates: bool,
+    /// Install a downloaded update by restarting while the app is idle, instead of asking.
+    pub auto_install: bool,
     pub model_manifest_url: Option<String>,
     pub feedback: Feedback,
     /// Sound ids (see `feedback`); `None` is silent.
@@ -40,6 +42,7 @@ impl Default for Settings {
             join_lines: false,
             start_at_login: false,
             check_updates: true,
+            auto_install: false,
             model_manifest_url: None,
             feedback: Feedback::default(),
             success_sound: Some(crate::feedback::DEFAULT_SUCCESS.into()),
@@ -49,6 +52,11 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Updates install on their own only when the automatic checks that find them are on as well.
+    pub fn installs_updates_automatically(&self) -> bool {
+        self.check_updates && self.auto_install
+    }
+
     /// These settings without the sound `id`: an event that used it falls back to its default sound.
     pub fn without_sound(&self, id: &str) -> Settings {
         let defaults = Settings::default();
@@ -129,6 +137,19 @@ mod tests {
         assert_eq!(s.shortcut, "CommandOrControl+Alt+Shift+T");
         assert_eq!(s.idle_minutes, Some(10));
         assert!(s.check_updates);
+        assert!(!s.auto_install);
+    }
+
+    #[test]
+    fn should_install_updates_automatically_only_when_checks_are_on_too() {
+        let on = |check_updates, auto_install| Settings {
+            check_updates,
+            auto_install,
+            ..Settings::default()
+        };
+        assert!(on(true, true).installs_updates_automatically());
+        assert!(!on(false, true).installs_updates_automatically());
+        assert!(!on(true, false).installs_updates_automatically());
     }
 
     #[test]
@@ -177,6 +198,7 @@ mod tests {
         assert_eq!(s.feedback, Feedback::Both);
         assert_eq!(s.success_sound.as_deref(), Some("app:drop4"));
         assert_eq!(s.failure_sound.as_deref(), Some("app:buzz"));
+        assert!(!s.auto_install);
     }
 
     #[test]
@@ -202,6 +224,7 @@ mod tests {
             join_lines: true,
             start_at_login: true,
             check_updates: false,
+            auto_install: true,
             model_manifest_url: Some("https://example.org/m.json".into()),
             feedback: Feedback::Notification,
             success_sound: Some("system:Glass".into()),
