@@ -207,6 +207,17 @@ pub fn run(args: Vec<String>) -> ExitCode {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // Closing the settings window while the recorder has focus may lose its blur: put the shortcut back.
+        .on_window_event(|window, event| {
+            if window.label() == "settings"
+                && matches!(
+                    event,
+                    tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
+                )
+            {
+                commands::ensure_shortcut(window.app_handle());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::save_settings,

@@ -97,13 +97,21 @@ pub fn pause_shortcut(app: AppHandle, state: State<AppState>) {
     let _ = app.global_shortcut().unregister(shortcut.as_str());
 }
 
-/// The recorder lost focus: put the live shortcut back (a no-op when it is already registered).
-#[tauri::command]
-pub fn resume_shortcut(app: AppHandle, state: State<AppState>) {
+/// Put the live shortcut back if it is not registered. Idempotent: safe to call when nothing was paused.
+pub fn ensure_shortcut(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
     let shortcut = state.settings().shortcut.clone();
     if !app.global_shortcut().is_registered(shortcut.as_str()) {
         let _ = app.global_shortcut().register(shortcut.as_str());
     }
+}
+
+/// The recorder lost focus.
+#[tauri::command]
+pub fn resume_shortcut(app: AppHandle) {
+    ensure_shortcut(&app);
 }
 
 #[derive(Serialize)]
