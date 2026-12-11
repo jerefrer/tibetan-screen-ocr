@@ -1,5 +1,6 @@
 mod app;
 mod locale;
+mod settings;
 mod tray;
 
 use std::process::ExitCode;

@@ -1,0 +1,113 @@
+//! User settings, stored as JSON in the app config folder.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub shortcut: String,
+    /// Minutes of inactivity before the engine stops; `None` keeps it loaded.
+    pub idle_minutes: Option<u32>,
+    pub wylie: bool,
+    pub join_lines: bool,
+    pub start_at_login: bool,
+    pub check_updates: bool,
+    pub model_manifest_url: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            shortcut: "CommandOrControl+Alt+Shift+T".into(),
+            idle_minutes: Some(10),
+            wylie: false,
+            join_lines: false,
+            start_at_login: false,
+            check_updates: true,
+            model_manifest_url: None,
+        }
+    }
+}
+
+/// Idle timeout choices offered in the settings window.
+pub const IDLE_CHOICES: [Option<u32>; 5] = [Some(1), Some(5), Some(10), Some(30), None];
+
+/// Missing or corrupt file gives the defaults; a corrupt file is kept as `<name>.bad`.
+pub fn load(path: &Path) -> Settings {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Settings::default();
+    };
+    serde_json::from_str(&text).unwrap_or_else(|_| {
+        let mut bad = path.as_os_str().to_owned();
+        bad.push(".bad");
+        let _ = std::fs::rename(path, bad);
+        Settings::default()
+    })
+}
+
+/// Write through a temp file and a rename, so a crash never leaves half a file.
+pub fn save(path: &Path, s: &Settings) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let json = serde_json::to_string_pretty(s).map_err(std::io::Error::other)?;
+    std::fs::write(&tmp, json)?;
+    std::fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_return_defaults_when_file_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = load(&dir.path().join("settings.json"));
+        assert_eq!(s, Settings::default());
+        assert_eq!(s.shortcut, "CommandOrControl+Alt+Shift+T");
+        assert_eq!(s.idle_minutes, Some(10));
+        assert!(s.check_updates);
+    }
+
+    #[test]
+    fn should_fall_back_to_defaults_when_settings_file_is_corrupt() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "{ not json").unwrap();
+        assert_eq!(load(&path), Settings::default());
+        assert!(dir.path().join("settings.json.bad").is_file());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn should_keep_known_fields_when_file_has_unknown_or_missing_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"wylie": true, "idle_minutes": null, "future_field": 3}"#).unwrap();
+        let s = load(&path);
+        assert!(s.wylie);
+        assert_eq!(s.idle_minutes, None);
+        assert_eq!(s.shortcut, Settings::default().shortcut);
+    }
+
+    #[test]
+    fn should_round_trip_when_saved_and_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub").join("settings.json");
+        let s = Settings {
+            shortcut: "Alt+X".into(),
+            idle_minutes: None,
+            wylie: true,
+            join_lines: true,
+            start_at_login: true,
+            check_updates: false,
+            model_manifest_url: Some("https://example.org/m.json".into()),
+        };
+        save(&path, &s).unwrap();
+        assert_eq!(load(&path), s);
+    }
+}
