@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-title-key="update.title">
+<head>
+<meta charset="utf-8">
+<title>Tibetan Screen OCR</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="update">
+<header class="update-head">
+  <img src="app-icon.png" alt="" width="64" height="64">
+  <div>
+    <h1 id="title"></h1>
+    <p id="subtitle" class="muted"></p>
+  </div>
+</header>
+
+<div id="progress-box" class="update-progress" hidden>
+  <progress id="progress"></progress>
+  <p id="progress-text" class="help"></p>
+</div>
+
+<section id="notes-box" class="update-notes" aria-labelledby="notes-title" hidden>
+  <h2 id="notes-title" data-i18n="update.whats_new"></h2>
+  <div id="notes"></div>
+</section>
+
+<footer class="update-foot">
+  <label class="check"><input id="auto-install" type="checkbox"> <span data-i18n="update.auto_install"></span></label>
+  <div class="buttons">
+    <button type="button" id="secondary"></button>
+    <button type="button" id="primary" class="primary"></button>
+  </div>
+</footer>
+<script src="update.js"></script>
+</body>
+</html>

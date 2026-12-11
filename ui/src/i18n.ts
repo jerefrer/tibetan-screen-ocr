@@ -11,7 +11,15 @@ export interface TauriGlobal {
   event: {
     listen<T>(name: string, handler: (event: { payload: T }) => void): Promise<() => void>;
   };
-  window: { getCurrentWindow(): { close(): Promise<void>; show(): Promise<void>; setFocus(): Promise<void> } };
+  window: {
+    getCurrentWindow(): {
+      close(): Promise<void>;
+      show(): Promise<void>;
+      setFocus(): Promise<void>;
+      setSize(size: unknown): Promise<void>;
+    };
+  };
+  dpi: { LogicalSize: new (width: number, height: number) => unknown };
 }
 
 declare global {
@@ -38,6 +46,10 @@ export async function revealWindow(): Promise<void> {
 }
 
 export const closeWindow = (): Promise<void> => window.__TAURI__.window.getCurrentWindow().close();
+
+/// Resize this window's content area, in points.
+export const resizeWindow = (width: number, height: number): Promise<void> =>
+  window.__TAURI__.window.getCurrentWindow().setSize(new window.__TAURI__.dpi.LogicalSize(width, height));
 
 let strings: Record<string, string> = {};
 

@@ -51,13 +51,22 @@ and every pull request. A release is built by `.github/workflows/release.yml` fo
    the eight repository secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
    `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_P8`, `TAURI_SIGNING_PRIVATE_KEY`,
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`).
-2. Run the bench (`bench/run.sh`), bump `version` in `src-tauri/Cargo.toml`, commit, and tag `vX.Y.Z`
-   (the workflow fails if the tag and the version differ). Push the tag.
+2. Run the bench (`bench/run.sh`), bump `version` in `src-tauri/Cargo.toml`, write the version's section in
+   `CHANGELOG.md` (its release notes, shown on GitHub and in the app's update window), commit, and tag
+   `vX.Y.Z`. The workflow fails if the tag and the version differ, or if the changelog has no section for
+   it. Push the tag.
 3. CI builds the patched server, signs the app with the Developer ID certificate, notarises it, creates the
-   updater artefacts and a **draft** GitHub release, then checks the signature, the hardened runtime on the
-   bundled `llama-server`, Gatekeeper, the notarisation tickets and that the sidecar launches.
+   updater artefacts and a **draft** GitHub release, notarises and staples the `.dmg` too, then checks the
+   signature, the hardened runtime on the bundled `llama-server`, Gatekeeper, the notarisation tickets and
+   that the sidecar launches.
 4. Open the draft, install the `.dmg` on a clean Mac (a first-run test against the model download), then
-   publish. Installed apps pick up the release through `latest.json` once it is published.
+   publish, as a normal release (not a pre-release: the apps look for `releases/latest`). Installed apps
+   pick up the release through `latest.json` once it is published: an update window shows the notes and
+   offers to restart, or, if the user chose automatic installs, the app restarts on its own while idle.
+
+To try the update window locally, build a bundle that claims an older version and run it from a copy
+outside `/Applications`: `npx tauri build --bundles app --config '{"version":"0.0.1","bundle":{"createUpdaterArtifacts":false}}'`.
+An install from `tauri dev` is refused: the updater would replace `target/debug` with the new bundle.
 
 ## Model manifest and first-run download
 

@@ -7,6 +7,7 @@ interface Settings {
   join_lines: boolean;
   start_at_login: boolean;
   check_updates: boolean;
+  auto_install: boolean;
   model_manifest_url: string | null;
   feedback: "notification" | "sound" | "both";
   success_sound: string | null;
@@ -157,6 +158,9 @@ function show(s: Settings): void {
   $<HTMLInputElement>("keep-lines").checked = !s.join_lines;
   $<HTMLInputElement>("start-at-login").checked = s.start_at_login;
   $<HTMLInputElement>("check-updates").checked = s.check_updates;
+  // Automatic installs need the automatic checks that find the updates.
+  $<HTMLInputElement>("auto-install").checked = s.check_updates && s.auto_install;
+  $<HTMLInputElement>("auto-install").disabled = !s.check_updates;
   const notify = s.feedback !== "sound";
   const sound = s.feedback !== "notification";
   $<HTMLInputElement>("notify").checked = notify;
@@ -270,6 +274,9 @@ function wireControls(): void {
   $("check-updates").addEventListener("change", (e) => {
     void save({ ...current, check_updates: (e.target as HTMLInputElement).checked });
   });
+  $("auto-install").addEventListener("change", (e) => {
+    void save({ ...current, auto_install: (e.target as HTMLInputElement).checked });
+  });
   const feedbackFrom = (notify: boolean, sound: boolean): Settings["feedback"] =>
     notify && sound ? "both" : sound ? "sound" : "notification";
   for (const id of ["notify", "sound"]) {
@@ -361,7 +368,7 @@ async function main(): Promise<void> {
   await showModel();
   await revealWindow();
   await listen<Progress>("download-progress", showProgress);
-  // The tray menu changes format and line breaks behind this window's back.
+  // The tray menu and the update window change settings behind this window's back.
   await listen<Settings>("settings-changed", (s) => {
     current = s;
     if (document.activeElement !== $("shortcut")) show(s);
