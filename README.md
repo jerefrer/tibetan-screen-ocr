@@ -51,3 +51,16 @@ Exit codes: `0` every image was read (an image without Tibetan text prints nothi
 cargo test                                                     # unit and reference tests
 cargo test -- --ignored --test-threads=1                       # live tests: built server + spike/gguf model files
 ```
+
+## Quality bench
+
+```sh
+bench/run.sh                     # Metal on Apple Silicon
+TSO_GPU_LAYERS=0 bench/run.sh    # CPU only
+python3 -m unittest bench/test_score.py
+```
+
+Runs the whole pipeline on the spike's 120 synthetic captures (`spike/testset2`, `spike/testset2b`) and
+scores it as the spike did (`spike/testset2/truth.json`; NFD, whitespace ignored, capped at 100%). The gate
+fails when the mean core CER is above 4.5% or any category is more than 1 point worse than the spike's run
+(`bench/baseline.json`). Run it before every release and after any change to llama.cpp or preprocessing.

@@ -76,3 +76,12 @@
 **Why:** For scripts, a blank region is a result, not an error. An explicit server path that silently falls back would hide a mistake.
 **Trade-offs:** A script must read stderr to know an image was blank.
 **Revisit if:** Script users ask for a distinct exit code for "no text".
+
+---
+
+## 2026-12-11 — Bench gate passes on Metal and on CPU (Phase 1)
+**Chosen:** Keep the gate as specified (mean core CER ≤ 4.5%, no category more than 1 point worse than the spike's Q4 run), with the spike's run as `bench/baseline.json`.
+**Alternatives:** A tighter gate now that the Rust pipeline matches the spike.
+**Why:** Measured on M1 Max with the Rust preprocessing and the built server: Metal 3.92% mean (spike 3.93%), 0.67 s per image; CPU only (`TSO_GPU_LAYERS=0`) 3.67%, 3.39 s per image. Every category is equal to or better than the spike on both. CPU and Metal differ slightly in text (umed 5.5% vs 6.4%), so the CPU gate in CI is meaningful but not bit-identical to Metal.
+**Trade-offs:** A 1-point margin per category lets small regressions through.
+**Revisit if:** A regression slips through the margin, or Vulkan builds are added.

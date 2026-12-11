@@ -6,13 +6,13 @@ A command-line `tibetan-screen-ocr ocr <image>...` that preprocesses images in R
 `llama-server` on demand and prints Tibetan text, with a bench proving it matches the spike.
 
 ## Tasks
-- [ ] Commit the spike, the design and the decisions log as the project's baseline
-- [ ] Reproducible build of the patched `llama-server` (pinned commit + patch) for the host triple
-- [ ] Preprocessing ported to Rust, checked against the spike's `prep_info.json`
-- [ ] Output handling: cleanup, join lines, Wylie
-- [ ] Engine supervisor and OCR client (127.0.0.1, per-launch API key, sequential positions, DRY settings)
-- [ ] `ocr` CLI with text and JSON output
-- [ ] Bench script and baseline; gate passes on Metal
+- [x] Commit the spike, the design and the decisions log as the project's baseline
+- [x] Reproducible build of the patched `llama-server` (pinned commit + patch) for the host triple
+- [x] Preprocessing ported to Rust, checked against the spike's `prep_info.json`
+- [x] Output handling: cleanup, join lines, Wylie
+- [x] Engine supervisor and OCR client (127.0.0.1, per-launch API key, sequential positions, DRY settings)
+- [x] `ocr` CLI with text and JSON output
+- [x] Bench script and baseline; gate passes on Metal
 
 ## Acceptance Criteria
 - `scripts/build-llama-server.sh` produces a self-contained `src-tauri/binaries/llama-server-aarch64-apple-darwin`
