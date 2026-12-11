@@ -42,8 +42,8 @@ impl Default for Settings {
             check_updates: true,
             model_manifest_url: None,
             feedback: Feedback::default(),
-            success_sound: Some(crate::feedback::POP.into()),
-            failure_sound: Some(crate::feedback::BUZZ.into()),
+            success_sound: Some(crate::feedback::DEFAULT_SUCCESS.into()),
+            failure_sound: Some(crate::feedback::DEFAULT_FAILURE.into()),
         }
     }
 }
@@ -175,7 +175,7 @@ mod tests {
         let s = load(&path);
         assert_eq!(s.shortcut, "Alt+X");
         assert_eq!(s.feedback, Feedback::Both);
-        assert_eq!(s.success_sound.as_deref(), Some("app:pop"));
+        assert_eq!(s.success_sound.as_deref(), Some("app:drop4"));
         assert_eq!(s.failure_sound.as_deref(), Some("app:buzz"));
     }
 

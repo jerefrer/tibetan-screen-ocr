@@ -341,8 +341,8 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn should_measure_a_real_sound_with_afinfo_when_running_on_macos() {
-        let pop = Path::new(env!("CARGO_MANIFEST_DIR")).join("sounds/pop.wav");
-        let seconds = afinfo_duration(&pop).unwrap();
+        let drop = Path::new(env!("CARGO_MANIFEST_DIR")).join("sounds/drop2.wav");
+        let seconds = afinfo_duration(&drop).unwrap();
         assert!(seconds > 0.1 && seconds < 0.5, "{seconds}");
         let dir = tempfile::tempdir().unwrap();
         let text = dir.path().join("fake.wav");

@@ -7,7 +7,8 @@ ships the OCR engine and a command line that reads image files; the tray app fol
 It is an unofficial tool. It runs the [Yigdzin OCR model by BDRC](https://huggingface.co/BDRC/tibetan-ocr)
 (Apache-2.0), converted to GGUF, in [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with a small
 patch for the model's image-token positions (`third_party/llama.cpp/`). The capture sounds are CC0, by
-[Kenney](https://kenney.nl) and JeffPearson on [Freesound](https://freesound.org/s/849841/) (`src-tauri/sounds/CREDITS.md`).
+[Kenney](https://kenney.nl) and, on [Freesound](https://freesound.org), JeffPearson, Sadiquecat and ciapaqua
+(`src-tauri/sounds/CREDITS.md`).
 
 ## Building
 

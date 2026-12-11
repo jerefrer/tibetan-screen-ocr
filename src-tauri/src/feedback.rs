@@ -1,6 +1,6 @@
 //! What the user hears and sees after a capture: a notification, a sound, or both.
 //!
-//! Sounds are referenced by a stable id (`"app:pop"`, `"custom:My ding.m4a"`, `"screenshot"`,
+//! Sounds are referenced by a stable id (`"app:drop4"`, `"custom:My ding.m4a"`, `"screenshot"`,
 //! `"system:Glass"`) and resolved to a file the app, the user or the OS provides only when played. An
 //! unknown or missing sound is silence, never an error.
 
@@ -16,11 +16,19 @@ use crate::settings::{Feedback, Settings};
 /// The prefix of a sound the app ships, followed by its name.
 const APP_PREFIX: &str = "app:";
 /// The sounds the app ships (`src-tauri/sounds/<name>.wav`, CC0) and the locale key of their labels.
-const APP_SOUNDS: [(&str, &str); 2] = [("pop", "sound.pop"), ("buzz", "sound.buzz")];
+const APP_SOUNDS: [(&str, &str); 7] = [
+    ("drop1", "sound.drop1"),
+    ("drop2", "sound.drop2"),
+    ("drop3", "sound.drop3"),
+    ("drop4", "sound.drop4"),
+    ("buzz", "sound.buzz"),
+    ("balloon", "sound.balloon"),
+    ("deny", "sound.deny"),
+];
 /// The default success sound.
-pub const POP: &str = "app:pop";
+pub const DEFAULT_SUCCESS: &str = "app:drop4";
 /// The default failure sound.
-pub const BUZZ: &str = "app:buzz";
+pub const DEFAULT_FAILURE: &str = "app:buzz";
 /// The id of macOS's own screenshot sound.
 pub const SCREENSHOT: &str = "screenshot";
 /// The prefix of a sound from `/System/Library/Sounds`, followed by its name without extension.
@@ -213,7 +221,7 @@ mod tests {
     fn roots_in(dir: &Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
         let app = dir.join("app");
         std::fs::create_dir_all(&app).unwrap();
-        for name in ["pop", "buzz"] {
+        for (name, _) in APP_SOUNDS {
             std::fs::write(app.join(format!("{name}.wav")), b"RIFF").unwrap();
         }
         let system = dir.join("Sounds");
@@ -252,8 +260,8 @@ mod tests {
     fn with(feedback: Feedback) -> Settings {
         Settings {
             feedback,
-            success_sound: Some(POP.into()),
-            failure_sound: Some(BUZZ.into()),
+            success_sound: Some(DEFAULT_SUCCESS.into()),
+            failure_sound: Some(DEFAULT_FAILURE.into()),
             ..Settings::default()
         }
     }
@@ -270,7 +278,7 @@ mod tests {
         };
         assert_eq!(resolve("screenshot", &roots), Some(screenshot.clone()));
         assert_eq!(resolve("system:Glass", &roots), Some(system.join("Glass.aiff")));
-        assert_eq!(resolve("app:pop", &roots), Some(app.join("pop.wav")));
+        assert_eq!(resolve("app:drop4", &roots), Some(app.join("drop4.wav")));
         assert_eq!(resolve("app:buzz", &roots), Some(app.join("buzz.wav")));
         assert_eq!(resolve("custom:my ding.m4a", &roots), Some(custom.join("my ding.m4a")));
     }
@@ -298,7 +306,8 @@ mod tests {
             "app:",
             "app:Glass",
             "app:../Sounds/Glass",
-            "pop",
+            "drop4",
+            "app:pop",
             "custom:gone.wav",
             "custom:../Sounds/Glass.aiff",
             "custom:my ding",
@@ -312,7 +321,7 @@ mod tests {
             system_dir: &system,
         };
         assert_eq!(resolve("screenshot", &gone), None);
-        assert_eq!(resolve("app:pop", &gone), None);
+        assert_eq!(resolve("app:drop4", &gone), None);
     }
 
     #[test]
@@ -330,8 +339,13 @@ mod tests {
             .map(|s| (s.id, s.label, s.kind))
             .collect();
         let expected: Vec<(String, String, SoundKind)> = [
-            ("app:pop", "<sound.pop>", SoundKind::App),
+            ("app:drop1", "<sound.drop1>", SoundKind::App),
+            ("app:drop2", "<sound.drop2>", SoundKind::App),
+            ("app:drop3", "<sound.drop3>", SoundKind::App),
+            ("app:drop4", "<sound.drop4>", SoundKind::App),
             ("app:buzz", "<sound.buzz>", SoundKind::App),
+            ("app:balloon", "<sound.balloon>", SoundKind::App),
+            ("app:deny", "<sound.deny>", SoundKind::App),
             ("custom:Alarm.wav", "Alarm", SoundKind::Custom),
             ("custom:my ding.m4a", "my ding", SoundKind::Custom),
             ("screenshot", "<sound.screenshot>", SoundKind::System),
@@ -362,11 +376,11 @@ mod tests {
     }
 
     #[test]
-    fn should_default_to_the_app_pop_and_buzz_sounds() {
+    fn should_default_to_the_app_drop4_and_buzz_sounds() {
         let defaults = Settings::default();
         assert_eq!(
             (defaults.success_sound.as_deref(), defaults.failure_sound.as_deref()),
-            (Some(POP), Some(BUZZ))
+            (Some(DEFAULT_SUCCESS), Some(DEFAULT_FAILURE))
         );
     }
 
@@ -390,7 +404,7 @@ mod tests {
             feedback_actions(&copied(), &with(Feedback::Both)),
             FeedbackActions {
                 notify: true,
-                sound: Some(POP.into())
+                sound: Some(DEFAULT_SUCCESS.into())
             }
         );
     }
@@ -402,7 +416,7 @@ mod tests {
                 feedback_actions(&outcome, &with(Feedback::Both)),
                 FeedbackActions {
                     notify: true,
-                    sound: Some(BUZZ.into())
+                    sound: Some(DEFAULT_FAILURE.into())
                 },
                 "{outcome:?}"
             );
@@ -430,14 +444,14 @@ mod tests {
             feedback_actions(&copied(), &s),
             FeedbackActions {
                 notify: false,
-                sound: Some(POP.into())
+                sound: Some(DEFAULT_SUCCESS.into())
             }
         );
         assert_eq!(
             feedback_actions(&failed(), &s),
             FeedbackActions {
                 notify: false,
-                sound: Some(BUZZ.into())
+                sound: Some(DEFAULT_FAILURE.into())
             }
         );
     }
