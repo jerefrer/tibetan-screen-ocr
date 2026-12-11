@@ -113,8 +113,6 @@
 
 ---
 
----
-
 ## 2026-12-11 — Oversized pages are read in line-aligned strips
 **Chosen:** Pages that still exceed the encoder's pixel limit at the wanted scale after cropping to their ink are cut into strips between text lines (`split_bands`, `prepare_bands`), one request per strip, texts joined with a newline. A single line wider than the limit is scaled down to fit.
 **Alternatives:** Let llama.cpp shrink the whole page (undoes the upscale, text becomes unreadable); fixed-height tiles (cuts through lines).
@@ -175,3 +173,14 @@
 **Why:** The updater serves `latest.json` from the latest published release, so a release that fails the manual first-run check must not go live by itself. The API key avoids a personal Apple ID password in CI. Every crate here touches macOS-only APIs (Screen Recording, tray, Metal), so other runners would test nothing the product ships yet.
 **Trade-offs:** One extra manual click per release; the workflows cannot be run locally and the first tag run is the real test (what Tauri staples is unconfirmed); `macos-latest` image changes can break the build.
 **Revisit if:** Windows, Linux or Intel Mac builds start (add a matrix and non-macOS test jobs), or releases become frequent enough that the manual publish is a burden.
+
+---
+
+## 2026-12-11 — Review fixes: stall timeouts, per-strip cleanup, quietest cut row, settings ordering
+**Chosen:** Downloads fail after 30 s of silence (connect, response head, each body read) instead of waiting forever, with no total timeout; update checks time out after 30 s and the update download after 15 min in total. Each strip's answer is cleaned on its own and strips without Tibetan are dropped before joining. Strip cuts fall on the row with the least ink in the gap (the middle one on a tie). `save_settings` registers the new shortcut, applies autostart, writes the file, and only then commits the in-memory state and drops the old shortcut, undoing the earlier steps on any failure. Shortcuts are compared as parsed key combinations, and the live shortcut is unregistered while the settings recorder has focus. A capture file with content counts as a capture whatever the exit status of `screencapture`; an empty or missing file is a cancel.
+**Alternatives:** A total download timeout (breaks slow links on a multi-GB model); cutting bands at the gap middle (clips sparse marks); a plain string comparison of accelerators.
+**Why:** A half-open socket otherwise blocks the download thread, so Pause does nothing and Resume reports a running download. Joining before cleanup left a literal "empty page" line in the middle of the copied text. Writing the file before committing means a failed write cannot leave the app running on settings that are not on disk.
+**Trade-offs:** A link that sends nothing for 30 s counts as stalled (the partial file is kept and resumes). A non-zero `screencapture` exit with no image is now silent, so a real capture failure with no file looks like a cancel. If the settings window closes while recording, the shortcut stays paused until the field loses focus.
+**Revisit if:** Users on slow links report spurious stalls, or silent capture failures show up in practice.
+
+---

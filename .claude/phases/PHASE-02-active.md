@@ -9,15 +9,15 @@ CI into GitHub Releases and updated automatically.
 ## Tasks
 - [x] Turn `src-tauri` into a Tauri 2 app (tray, single-instance, global shortcut, clipboard, notification plugins)
 - [x] `llama-server` as an `externalBin` sidecar
-- [x] macOS capture via `screencapture -i -x`, capture file deleted after OCR
-- [ ] Engine supervisor: idle stop (1/5/10/30 min/never), restart once after a crash, serialized requests, rotating log
-- [ ] Server lifetime tied to the app: parent-death watch so a hard kill or Force Quit does not orphan `llama-server` (SIGTERM/SIGINT/SIGHUP already handled in Phase 1)
+- [ ] macOS capture via `screencapture -i -x`, capture file deleted after OCR
+- [x] Engine supervisor: idle stop (1/5/10/30 min/never), restart once after a crash, serialized requests, rotating log
+- [x] Server lifetime tied to the app: parent-death watch so a hard kill or Force Quit does not orphan `llama-server` (SIGTERM/SIGINT/SIGHUP already handled in Phase 1)
 - [x] Captures still above the encoder's pixel limit after cropping (dense whole pages): split into strips, one request each
-- [x] Clipboard only written on success; notifications for success, no text, and errors
+- [ ] Clipboard only written on success; notifications for success, no text, and errors
 - [x] `--capture` forwarded to the running instance
 - [ ] Settings and first-run windows (minimal TS UI, strings in locale files)
 - [x] Model manager: manifest with SHA-256, resumable download, atomic switch
-- [ ] One config file for app id, name, model manifest URL, update URL, signing (G8)
+- [x] One config file for app id, name, model manifest URL, update URL, signing (G8)
 - [x] Portable `llama-server` build for aarch64-apple-darwin (no `-mcpu=native`)
 - [ ] CI release workflow for aarch64-apple-darwin: patched server, Tauri bundle, Developer ID signing and notarisation (secrets added by Jérémy; workflows written and linted in Task 9, untested until the first tag run)
 - [x] Tauri updater wired to GitHub Releases (signing key pair, `latest.json`), with a manual "Check for updates" in the tray (code, key pair and signed bundle done; end-to-end update test is Task 10; GitHub secrets pending)
