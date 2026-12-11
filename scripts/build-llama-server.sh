@@ -5,6 +5,9 @@
 # and parent-watch patches, builds a self-contained llama-server and copies it to
 # src-tauri/binaries/llama-server-<target triple>, the sidecar name Tauri expects.
 #
+# On macOS the binary targets the app's minimum macOS (`minimumSystemVersion` in tauri.conf.json);
+# otherwise CMake targets the build machine's version and the server will not start on older ones.
+#
 # Usage: scripts/build-llama-server.sh [target-triple]   (default: the Rust host triple)
 set -euo pipefail
 
@@ -22,6 +25,8 @@ if [ -z "$triple" ]; then
   echo "error: could not determine the target triple (is rustc installed?)" >&2
   exit 1
 fi
+
+out_dir="$root/src-tauri/binaries"
 
 if [ ! -d "$src/.git" ]; then
   echo "Fetching llama.cpp $commit"
@@ -54,9 +59,18 @@ cmake_args=(
   -DGGML_NATIVE=OFF
 )
 case "$triple" in
+  *apple-darwin)
+    min_macos="$(sed -n 's/.*"minimumSystemVersion": *"\([0-9.]*\)".*/\1/p' "$root/src-tauri/tauri.conf.json")"
+    if [ -z "$min_macos" ]; then
+      echo "error: no minimumSystemVersion in src-tauri/tauri.conf.json" >&2
+      exit 1
+    fi
+    cmake_args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET="$min_macos") ;;
+esac
+case "$triple" in
   # armv8.2-a+dotprod+fp16 is the baseline of every Apple Silicon chip (M1 and later).
   aarch64-apple-darwin)
-    cmake_args+=(-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON
+    cmake_args+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON
       -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16) ;;
   *) cmake_args+=(-DGGML_METAL=OFF) ;;
 esac
@@ -67,7 +81,6 @@ cmake --build "$build" --config Release --target llama-server -j
 
 exe=""
 case "$triple" in *windows*) exe=".exe" ;; esac
-out_dir="$root/src-tauri/binaries"
 mkdir -p "$out_dir"
 built="$build/bin/llama-server$exe"
 [ -f "$built" ] || built="$build/bin/Release/llama-server$exe"
