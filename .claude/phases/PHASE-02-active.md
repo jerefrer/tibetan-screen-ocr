@@ -19,7 +19,7 @@ CI into GitHub Releases and updated automatically.
 - [x] Model manager: manifest with SHA-256, resumable download, atomic switch
 - [ ] One config file for app id, name, model manifest URL, update URL, signing (G8)
 - [x] Portable `llama-server` build for aarch64-apple-darwin (no `-mcpu=native`)
-- [ ] CI release workflow for aarch64-apple-darwin: patched server, Tauri bundle, Developer ID signing and notarisation (secrets added by Jérémy)
+- [ ] CI release workflow for aarch64-apple-darwin: patched server, Tauri bundle, Developer ID signing and notarisation (secrets added by Jérémy; workflows written and linted in Task 9, untested until the first tag run)
 - [x] Tauri updater wired to GitHub Releases (signing key pair, `latest.json`), with a manual "Check for updates" in the tray (code, key pair and signed bundle done; end-to-end update test is Task 10; GitHub secrets pending)
 
 ## Acceptance Criteria

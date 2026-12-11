@@ -166,3 +166,12 @@
 **Why:** An installed app trusts exactly one public key, so continuity of that key is what keeps existing installs updatable. Downloading ahead avoids a stalled menu click and a half-installed state.
 **Trade-offs:** Losing the private key or its password means no existing install can ever update again: the key and password must be backed up in the maintainer's password manager. The 24 h tick holds an update in memory (about 20 MB) until restart or quit.
 **Revisit if:** The project is handed over to BDRC: the hand-over must include this key and password, or a final release signed with the old key that ships a new public key. Also revisit if the key is suspected to be exposed.
+
+---
+
+## 2026-12-11 — Release pipeline: draft releases published by hand, macOS-only CI for now
+**Chosen:** `release.yml` runs on `v*` tags, builds only `aarch64-apple-darwin`, signs with the Developer ID certificate, notarises through tauri-action's Apple API-key environment (`APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH` from the `APPLE_API_KEY_P8` secret) and creates a draft release; a verification step then checks the signatures, the tickets and that the signed `llama-server` runs (`--version`). The `.app` ticket (stapler) is fatal; a missing ticket on the `.dmg` only warns, since Tauri staples the app. Publishing the draft is manual. `ci.yml` runs on `macos-latest` only (fmt, clippy with `-D warnings`, tests, bench scorer), with an empty placeholder sidecar. Eight secrets are set by `scripts/set-release-secrets.sh`, never by hand-typing values.
+**Alternatives:** Publishing automatically on tag; an Apple ID and app-specific password for notarisation; a Linux or Windows CI matrix now.
+**Why:** The updater serves `latest.json` from the latest published release, so a release that fails the manual first-run check must not go live by itself. The API key avoids a personal Apple ID password in CI. Every crate here touches macOS-only APIs (Screen Recording, tray, Metal), so other runners would test nothing the product ships yet.
+**Trade-offs:** One extra manual click per release; the workflows cannot be run locally and the first tag run is the real test (what Tauri staples is unconfirmed); `macos-latest` image changes can break the build.
+**Revisit if:** Windows, Linux or Intel Mac builds start (add a matrix and non-macOS test jobs), or releases become frequent enough that the manual publish is a burden.

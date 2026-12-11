@@ -20,6 +20,38 @@ cargo build --release              # -> target/release/tibetan-screen-ocr
 The model files are not in git. Until the model repository is published, convert them as described in
 `spike/README.md` (text model Q4_K_M + vision encoder f16).
 
+## Building the app
+
+Needs Rust 1.88+, Node 22+, CMake and the Xcode command line tools.
+
+```sh
+npm ci
+scripts/build-llama-server.sh                  # patched llama-server -> src-tauri/binaries/llama-server-<triple>
+npx tauri build                                # -> target/release/bundle/macos/Tibetan Screen OCR.app and a .dmg
+```
+
+Without `TAURI_SIGNING_PRIVATE_KEY` set, `createUpdaterArtifacts` makes `tauri build` fail after it has
+bundled; for a local build add `--config '{"bundle":{"createUpdaterArtifacts":false}}'`. To test the first
+run locally, serve a model folder as described in "Model manifest and first-run download" and launch the app
+with `TSO_MODEL_MANIFEST_URL` pointing at it.
+
+## Releasing
+
+CI (`.github/workflows/ci.yml`) checks formatting, clippy, tests and the bench scorer on every push to `main`
+and every pull request. A release is built by `.github/workflows/release.yml` for Apple Silicon only:
+
+1. One-off: run `scripts/set-release-secrets.sh <cert.p12> <AuthKey_XXXX.p8> <key-id> <issuer-id>` to set
+   the eight repository secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
+   `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_P8`, `TAURI_SIGNING_PRIVATE_KEY`,
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`).
+2. Run the bench (`bench/run.sh`), bump `version` in `src-tauri/Cargo.toml`, commit, and tag `vX.Y.Z`
+   (the workflow fails if the tag and the version differ). Push the tag.
+3. CI builds the patched server, signs the app with the Developer ID certificate, notarises it, creates the
+   updater artefacts and a **draft** GitHub release, then checks the signature, the hardened runtime on the
+   bundled `llama-server`, Gatekeeper, the notarisation tickets and that the sidecar launches.
+4. Open the draft, install the `.dmg` on a clean Mac (a first-run test against the model download), then
+   publish. Installed apps pick up the release through `latest.json` once it is published.
+
 ## Model manifest and first-run download
 
 The app downloads the model from a `manifest.json` next to the files (SHA-256 per file, resumable, switched
