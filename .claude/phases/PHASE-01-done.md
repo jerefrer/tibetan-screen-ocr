@@ -1,5 +1,5 @@
 # Phase 01 — Engine core on macOS
-Status: ACTIVE
+Status: DONE
 
 ## Goal
 A command-line `tibetan-screen-ocr ocr <image>...` that preprocesses images in Rust, runs the patched
