@@ -1,5 +1,8 @@
 //! The menu bar icon and its menu.
 
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::time::Duration;
+
 use ocr_core::cli::log_path;
 use ocr_core::supervisor::EngineState;
 use tauri::image::Image;
@@ -26,13 +29,84 @@ pub mod id {
     pub const QUIT: &str = "quit";
 }
 
-fn icon(state: EngineState) -> Image<'static> {
-    let bytes: &[u8] = match state {
+/// How long each frame of the loading/reading animation stays on screen.
+const FRAME_INTERVAL: Duration = Duration::from_millis(500);
+
+/// The engine state the tray currently shows, and whether an animation thread is running.
+static SHOWN_STATE: AtomicU8 = AtomicU8::new(STOPPED);
+static ANIMATING: AtomicBool = AtomicBool::new(false);
+const STOPPED: u8 = 0;
+const LOADING: u8 = 1;
+const READY: u8 = 2;
+const BUSY: u8 = 3;
+
+fn encode(state: EngineState) -> u8 {
+    match state {
+        EngineState::Stopped => STOPPED,
+        EngineState::Loading => LOADING,
+        EngineState::Ready => READY,
+        EngineState::Busy => BUSY,
+    }
+}
+
+fn decode(code: u8) -> EngineState {
+    match code {
+        LOADING => EngineState::Loading,
+        READY => EngineState::Ready,
+        BUSY => EngineState::Busy,
+        _ => EngineState::Stopped,
+    }
+}
+
+/// While the engine loads or reads, the capture corners blink: frames alternate between solid and
+/// faded corners around a solid letter.
+fn is_animated(state: EngineState) -> bool {
+    matches!(state, EngineState::Loading | EngineState::Busy)
+}
+
+fn icon_bytes(state: EngineState, frame: u32) -> &'static [u8] {
+    match state {
         EngineState::Stopped => include_bytes!("../icons/tray-stopped.png"),
-        EngineState::Loading | EngineState::Busy => include_bytes!("../icons/tray-busy.png"),
         EngineState::Ready => include_bytes!("../icons/tray-ready.png"),
-    };
-    Image::from_bytes(bytes).expect("tray icons are valid PNGs")
+        EngineState::Loading | EngineState::Busy if frame.is_multiple_of(2) => {
+            include_bytes!("../icons/tray-busy-a.png")
+        }
+        EngineState::Loading | EngineState::Busy => include_bytes!("../icons/tray-busy-b.png"),
+    }
+}
+
+fn icon(state: EngineState, frame: u32) -> Image<'static> {
+    Image::from_bytes(icon_bytes(state, frame)).expect("tray icons are valid PNGs")
+}
+
+fn show(app: &AppHandle, state: EngineState, frame: u32) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_icon_templated(Some(icon(state, frame)));
+    }
+}
+
+/// Run the blink until the engine leaves the loading/reading states. Only one thread animates; a
+/// state change that lands while it is stopping restarts it.
+fn animate(app: AppHandle) {
+    if ANIMATING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let mut frame = 1;
+        loop {
+            std::thread::sleep(FRAME_INTERVAL);
+            let state = decode(SHOWN_STATE.load(Ordering::SeqCst));
+            if !is_animated(state) {
+                ANIMATING.store(false, Ordering::SeqCst);
+                if is_animated(decode(SHOWN_STATE.load(Ordering::SeqCst))) {
+                    animate(app);
+                }
+                return;
+            }
+            show(&app, state, frame);
+            frame = frame.wrapping_add(1);
+        }
+    });
 }
 
 /// The check items, kept so the menu can mirror the settings after any change.
@@ -142,17 +216,19 @@ pub fn build(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
     app.manage(items);
     app.manage(TrayMenu(menu.clone()));
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon_templated(icon(EngineState::Stopped))
+        .icon_templated(icon(EngineState::Stopped, 0))
         .menu(&menu)
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .build(app)?;
     Ok(())
 }
 
-/// Switch the tray icon to the one for the engine's state.
+/// Switch the tray icon to the one for the engine's state, blinking while it loads or reads.
 pub fn set_state(app: &AppHandle, s: EngineState) {
-    if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_icon_templated(Some(icon(s)));
+    SHOWN_STATE.store(encode(s), Ordering::SeqCst);
+    show(app, s, 0);
+    if is_animated(s) {
+        animate(app.clone());
     }
 }
 
@@ -172,5 +248,28 @@ fn on_menu(app: &AppHandle, menu_id: &str) {
         id::CHECK_UPDATES => crate::updates::check_now(app.clone(), true),
         id::INSTALL_UPDATE => crate::updates::install_and_restart(app.clone()),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_alternate_frames_when_engine_is_loading_or_reading() {
+        for state in [EngineState::Loading, EngineState::Busy] {
+            assert!(is_animated(state));
+            assert_ne!(icon_bytes(state, 0), icon_bytes(state, 1));
+            assert_eq!(icon_bytes(state, 0), icon_bytes(state, 2));
+        }
+    }
+
+    #[test]
+    fn should_keep_one_icon_when_engine_is_stopped_or_ready() {
+        for state in [EngineState::Stopped, EngineState::Ready] {
+            assert!(!is_animated(state));
+            assert_eq!(icon_bytes(state, 0), icon_bytes(state, 1));
+        }
+        assert_ne!(icon_bytes(EngineState::Stopped, 0), icon_bytes(EngineState::Ready, 0));
     }
 }

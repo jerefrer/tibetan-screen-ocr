@@ -184,3 +184,12 @@
 **Revisit if:** Users on slow links report spurious stalls, or silent capture failures show up in practice.
 
 ---
+
+---
+
+## 2026-12-11 — App and menu bar icon: ཨ inside capture corners, saffron
+**Chosen:** User decision, from three rendered options: the Tibetan letter ཨ (Jomolhari, OFL) inside four square capture corners, white on a saffron squircle for the app icon; the same shape as a monochrome template in the menu bar. Stopped = everything at 45%; ready = solid; loading/reading = solid letter with the corners blinking (two frames, 500 ms), as the spec's "animated" tray state. The letter is centred on its ink bounds, not on the font's box.
+**Alternatives:** The first icon (letter alone, outline when stopped, a dot when busy); a dashed selection rectangle on dark blue; the letter with a crosshair.
+**Why:** Jérémy found the outlined menu bar glyph hard to read and the letter off-centre. A dot for "busy" read as an exclamation mark next to the letter, so the corners carry the activity instead.
+**Trade-offs:** The letter is smaller in the menu bar than a letter-only icon.
+**Revisit if:** Testers find the stopped (45%) state too faint to spot.
