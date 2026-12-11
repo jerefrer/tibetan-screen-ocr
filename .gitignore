@@ -19,3 +19,8 @@ __pycache__/
 /build/
 /target/
 src-tauri/binaries/
+
+# Node
+node_modules/
+ui/dist/
+src-tauri/gen/

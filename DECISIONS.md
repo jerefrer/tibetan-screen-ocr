@@ -130,3 +130,12 @@
 **Why:** `ureq` is already a dependency; HTTPS needs a TLS backend, which the loopback-only engine agent did not. The staging folder and the rename keep the previous model usable until the new one is complete and verified.
 **Trade-offs:** `Cargo.lock` pins `ureq` 3.5.0 (3.6.0 requires a rustls release missing from the local registry index); the hash of a `.part` is recomputed on resume; the sweep also deletes managed versions that are not the active one.
 **Revisit if:** The registry index serves `rustls` 0.23.48 (then `cargo update -p ureq` can go back to 3.6), or models grow large enough that re-hashing on resume is slow.
+
+---
+
+## 2026-12-11 — Tray app skeleton: config in tauri.conf.json, icons from Jomolhari, engine in managed state
+**Chosen:** App id, name, update URL, signing identity and (under `plugins.distribution`) the model manifest URL live in `src-tauri/tauri.conf.json` (G8); `tauri-build` accepts the unknown `distribution` plugin key, so no separate `distribution.json` was needed. `plugins.updater.pubkey` is empty until Task 8 and the updater plugin is not registered yet. The app icon and the three tray templates (outline = stopped, glyph with a dot = busy, filled = ready) are rendered by `scripts/make-icons.py` from the Tibetan letter ཨ in Jomolhari (OFL, installed at `~/Library/Fonts/Jomolhari-Regular.ttf`); the Android, iOS and Windows icon files `tauri icon` also writes are deleted. A `Supervisor` backed by the real engine is created in `app.rs` and kept in Tauri's managed state; its state callback switches the tray icon. `cli::log_path` became public so the tray app and the CLI share one log.
+**Alternatives:** A separate `distribution.json`; keeping all generated icon sizes (dead weight for a macOS-only bundle).
+**Why:** One file to edit for a hand-over; the supervisor is needed by the capture (Task 6) and settings (Task 7) work, and quitting must stop it so no `llama-server` outlives the app.
+**Trade-offs:** `npx tauri build` exits non-zero after bundling while `createUpdaterArtifacts` is true and no `TAURI_SIGNING_PRIVATE_KEY` is set (the signed `.app` is produced first); pass `--config '{"bundle":{"createUpdaterArtifacts":false}}'` until Task 8. `ps` RSS of the idle app is about 100 MB (release), mostly shared system-framework pages; `footprint` reports 24 MB.
+**Revisit if:** Windows or Linux builds start (icons and tray templates need other formats), or the 60 MB target is judged on RSS rather than physical footprint.

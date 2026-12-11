@@ -8,7 +8,7 @@ CI into GitHub Releases and updated automatically.
 
 ## Tasks
 - [ ] Turn `src-tauri` into a Tauri 2 app (tray, single-instance, global shortcut, clipboard, notification plugins)
-- [ ] `llama-server` as an `externalBin` sidecar
+- [x] `llama-server` as an `externalBin` sidecar
 - [ ] macOS capture via `screencapture -i -x`, capture file deleted after OCR
 - [ ] Engine supervisor: idle stop (1/5/10/30 min/never), restart once after a crash, serialized requests, rotating log
 - [ ] Server lifetime tied to the app: parent-death watch so a hard kill or Force Quit does not orphan `llama-server` (SIGTERM/SIGINT/SIGHUP already handled in Phase 1)

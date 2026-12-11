@@ -31,6 +31,17 @@ const PROSE: &str = "spike/testset2/jomolhari__prose1.png";
 const MANTRA: &str = "spike/testset2/jomolhari__mantra3.png";
 
 #[test]
+fn should_run_ocr_subcommand_without_starting_gui() {
+    // Finder adds `-psn_*` to the arguments of a launched app; the CLI must not see it.
+    for args in [&["ocr", "--help"][..], &["-psn_0_12345", "ocr", "--help"][..]] {
+        let o = run(args, &[]);
+        let out = String::from_utf8_lossy(&o.stdout);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", stderr(&o));
+        assert!(out.contains("Read the Tibetan text in image files"), "{args:?}: {out}");
+    }
+}
+
+#[test]
 fn should_reject_model_without_mmproj() {
     let o = run(&["ocr", "--model", "a.gguf", "x.png"], &[]);
     assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));

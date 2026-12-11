@@ -1,0 +1,13 @@
+{
+  "tray.capture": "Capture Tibetan text",
+  "tray.format_unicode": "Tibetan Unicode",
+  "tray.format_wylie": "Wylie transliteration",
+  "tray.keep_lines": "Keep line breaks",
+  "tray.settings": "Settings…",
+  "tray.check_updates": "Check for updates",
+  "tray.install_update": "Install update {version} and restart",
+  "tray.open_logs": "Open log folder",
+  "tray.about": "About Tibetan Screen OCR",
+  "tray.quit": "Quit",
+  "about.title": "About Tibetan Screen OCR"
+}

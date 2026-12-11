@@ -100,7 +100,8 @@ fn app_dir(base: Option<PathBuf>) -> PathBuf {
     base.unwrap_or_else(std::env::temp_dir).join(APP_DIR)
 }
 
-fn log_path() -> PathBuf {
+/// Where the engine's log goes (shared by the CLI and the tray app).
+pub fn log_path() -> PathBuf {
     app_dir(dirs::cache_dir()).join("llama-server.log")
 }
 
