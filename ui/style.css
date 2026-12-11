@@ -1,0 +1,298 @@
+/* Shared by every window: a light macOS settings-pane look (System Settings style). Light theme only. */
+:root {
+  --bg: #f2f1ef;
+  --group: #fcfcfb;
+  --group-border: rgba(0, 0, 0, 0.08);
+  --hairline: rgba(0, 0, 0, 0.08);
+  --text: #1d1d1f;
+  --muted: #6e6e73;
+  --control: #ffffff;
+  --control-border: rgba(0, 0, 0, 0.16);
+  --control-pressed: #ebeae8;
+  --track-off: rgba(0, 0, 0, 0.13);
+  --knob: #ffffff;
+  /* The app icon's saffron and dark brown. Saffron is too light for text: links use --accent-text. */
+  --accent: #e79a35;
+  --accent-ink: #40180a;
+  --accent-text: #98510c;
+  --focus-ring: rgba(231, 154, 53, 0.45);
+  --ok: #1f7a3a;
+  --error: #b3261e;
+  --font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  accent-color: var(--accent);
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  padding: 14px 20px 16px;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 var(--font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+h1 { font-size: 17px; font-weight: 600; margin: 2px 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 13px; font-weight: 600; margin: 18px 0 6px 2px; }
+p { margin: 0 0 8px; }
+.muted { color: var(--muted); }
+.ok { color: var(--ok); }
+.error { color: var(--error); }
+[hidden] { display: none !important; }
+a { color: var(--accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* Grouped inset boxes. `section` is a group with free content (first run); `.group` holds rows. */
+section, .group, ul, details {
+  background: var(--group);
+  border: 1px solid var(--group-border);
+  border-radius: 10px;
+}
+section { padding: 12px 14px; margin: 12px 0; }
+section h2 { margin: 0 0 4px; }
+section p:last-of-type { margin-bottom: 0; }
+.group { margin: 0 0 14px; }
+.group-title { margin: 0 0 6px 2px; }
+
+/* One row per setting: text on the left, the control right-aligned, hairlines between rows. */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 12px;
+  padding: 6px 0;
+  min-height: 34px;
+}
+.row + .row { border-top: 1px solid var(--hairline); }
+.row-text { flex: 1 1 auto; min-width: 0; }
+.row-text > label, .row-text > span { display: block; }
+.help { display: block; margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.help.error { color: var(--error); }
+.help.ok { color: var(--ok); }
+.path { -webkit-user-select: text; user-select: text; overflow-wrap: anywhere; cursor: text; }
+.controls { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.controls select { width: 124px; }
+
+/* Native pop-up buttons. Options stay short; max-width keeps a long one from widening the page. */
+select {
+  -webkit-appearance: auto;
+  appearance: auto;
+  font: inherit;
+  min-width: 0;
+  max-width: 220px;
+  flex: 0 0 auto;
+}
+
+/* The shortcut recorder. */
+input.keys {
+  flex: 0 0 auto;
+  width: 132px;
+  padding: 3px 8px;
+  font: inherit;
+  text-align: center;
+  color: var(--text);
+  background: var(--control);
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+}
+input.keys:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
+
+/* A switch built on a real checkbox, which stays focusable and keeps its id and `checked`. */
+.switch { position: relative; flex: 0 0 auto; display: inline-block; width: 32px; height: 18px; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: var(--track-off);
+  transition: background 0.15s;
+  pointer-events: none;
+}
+.switch span::before {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--knob);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  transition: transform 0.15s;
+}
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::before { transform: translateX(14px); }
+.switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--focus-ring); }
+.switch input:disabled + span { opacity: 0.45; }
+
+button {
+  font: inherit;
+  padding: 3px 12px;
+  min-height: 24px;
+  color: var(--text);
+  background: var(--control);
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+  white-space: nowrap;
+}
+button:active:not(:disabled) { background: var(--control-pressed); }
+button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus-ring); }
+button.primary { background: var(--accent); border-color: rgba(64, 24, 10, 0.25); color: var(--accent-ink); font-weight: 500; }
+button.primary:active:not(:disabled) { background: #d98b26; }
+button:disabled { opacity: 0.5; }
+.buttons { display: flex; gap: 8px; margin-top: 10px; }
+body > .buttons { justify-content: flex-end; }
+
+progress {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 8px 0 4px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--track-off);
+  overflow: hidden;
+}
+progress::-webkit-progress-bar { background: var(--track-off); border-radius: 3px; }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 3px; }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
+
+.status-line { min-height: 15px; margin: -6px 2px 0; font-size: 11px; }
+
+/* About: credits as rows, licences as disclosure rows. */
+ul { list-style: none; margin: 0 0 10px; padding: 0; }
+ul li { margin: 0 12px; padding: 8px 0; }
+ul li + li { border-top: 1px solid var(--hairline); }
+details { margin: 0 0 8px; padding: 8px 12px; }
+details summary { cursor: pointer; }
+pre.licence {
+  max-height: 160px;
+  overflow: auto;
+  margin: 8px 0 2px;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  font: 11px/1.35 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Settings: a System Settings window. Sidebar of sections on the left (the window's traffic lights sit
+   over its top), one section at a time on the right. */
+body.settings {
+  --accent-strong: #b85a12;
+  --pane: #ffffff;
+  --well: #f3f3f5;
+  display: flex;
+  height: 100vh;
+  padding: 0;
+  overflow: hidden;
+  background: var(--pane);
+}
+.settings .sidebar {
+  flex: 0 0 196px;
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 8px 8px;
+  padding: 44px 8px 10px;
+  border-radius: 14px;
+  background: #ececf0;
+}
+.settings .nav { display: flex; flex-direction: column; gap: 2px; }
+.settings .nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  min-height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+}
+.settings .nav-item.selected { background: var(--accent-strong); color: #ffffff; }
+.settings .nav-item:active:not(.selected) { background: rgba(0, 0, 0, 0.06); }
+.tile {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.tile svg { width: 14px; height: 14px; fill: none; stroke: #ffffff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tile-grey { background: #8e8e93; }
+.tile-blue { background: #0a7aff; }
+.tile-red { background: #ff3b30; }
+.tile-indigo { background: #5e5ce6; }
+.tile-green { background: #30b158; }
+.sidebar-foot { margin: auto 6px 0; font-size: 11px; color: var(--muted); }
+
+.settings .content { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: 0 22px 18px 16px; }
+.settings .pane { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; }
+.settings .pane h1 { margin: 0 0 10px; padding: 16px 0 4px; font-size: 15px; font-weight: 700; }
+.settings .group { background: var(--well); border: 0; border-radius: 12px; }
+.settings .switch input:checked + span { background: var(--accent-strong); }
+.settings .status-line { margin: 8px 2px 0; }
+.group-note { margin: -8px 12px 14px; font-size: 11px; color: var(--muted); }
+.group-note.error { color: var(--error); }
+
+.sound-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 4px 12px 6px; }
+.sound-heading h2 { margin: 0; font-size: 13px; }
+.sound-heading .help { margin: 0; }
+
+/* Sound buttons: one radio group per event. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 10px 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 1px 1px rgba(0, 0, 0, 0.04);
+  font-size: 12px;
+}
+.chip svg { width: 9px; height: 9px; fill: currentColor; }
+.chip:active:not(:disabled) { background: var(--control-pressed); }
+.chip[aria-checked="true"] { background: var(--accent-strong); color: #ffffff; font-weight: 500; box-shadow: none; }
+.chip-add { background: transparent; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28); }
+.chip-add svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.chips.disabled { opacity: 0.45; }
+/* A custom sound: its remove button shows on hover or keyboard focus. */
+.chip-wrap { position: relative; display: inline-flex; }
+.chip-wrap .chip { font-style: italic; }
+.chip-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #6e6e73;
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1;
+}
+.chip-wrap:hover .chip-remove, .chip-wrap:focus-within .chip-remove { display: inline-flex; }

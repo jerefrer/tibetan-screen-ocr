@@ -94,3 +94,147 @@
 **Why:** Found in the Phase 1 review: a 2560×1600 capture holding a small block of text was upscaled to 45 MP, then shrunk by llama.cpp to ~6 px lines. Below the limit nothing changes, so the bench and the 120-image parity test with `prep.py` still hold.
 **Trade-offs:** A whole dense page that is still above the limit after cropping is sent at scale 1 and shrunk by llama.cpp. UI chrome inside a capture enlarges the crop.
 **Revisit if:** Phase 2 adds strip splitting for whole-page captures.
+
+---
+
+## 2026-12-11 — Apple Silicon release pipeline moves into Phase 2
+**Chosen:** User decision: keep the roadmap order (the tray app is built before the packaging), and finish Phase 2 with the Apple Silicon release pipeline: CI build, Developer ID signing and notarisation, and the Tauri updater on GitHub Releases. Windows, Linux and Intel Mac builds stay in Phase 3; the model repository and testers stay in Phase 4.
+**Alternatives:** A walking skeleton first (a near-empty tray app shipped through the full pipeline before any feature); building all four targets at once.
+**Why:** Jérémy asked for signed, auto-updating builds; the updater needs the tray app to exist, and one target keeps the first pipeline small enough to debug.
+**Trade-offs:** Signing and notarisation problems (sidecar signing, entitlements, permissions across updates) surface at the end of Phase 2 rather than at its start.
+**Revisit if:** The pipeline work turns out to need changes in the app's structure.
+
+## 2026-12-11 — Portable server build and a parent-death watch as a second patch
+**Chosen:** Build the sidecar with `GGML_NATIVE=OFF` and, on Apple Silicon, `GGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16`; fail the build if `otool -L` shows a library outside `/usr/lib` and `/System/Library`. Add `third_party/llama.cpp/llama.cpp-parent-watch.patch`, which makes `tools/server/main.cpp` start a thread that polls `getppid()` once a second against `TSO_PARENT_PID` and calls `_exit(0)` on a mismatch; `server_command` sets that variable to the app's PID.
+**Alternatives:** `-mcpu=native` (default, ties the binary to the build machine's CPU); `PR_SET_PDEATHSIG` (Linux only, macOS has none); a pipe on the server's stdin that the server reads for EOF; killing the server only from the app's own exit hooks (does nothing after SIGKILL or a crash).
+**Why:** The binary ships to other Macs, so it must not use instructions that only the build machine has; the flags above are the baseline of every Apple Silicon chip. A crashed or force-quit app must not leave a server holding several GB of model memory. Polling needs no change to the server's own I/O. The patch is separate from the first one so each stays reviewable and a llama.cpp bump can rebase them independently. It touches `main.cpp` (the real `main`; `server.cpp` only holds `llama_server`).
+**Trade-offs:** Up to 1 s before an orphaned server exits. Windows gets no watch yet (a job object comes in Phase 3). A second patch to carry on every llama.cpp bump.
+**Revisit if:** Upstream adds a parent watch, or the Phase 3 targets need a different mechanism.
+
+---
+
+## 2026-12-11 — Oversized pages are read in line-aligned strips
+**Chosen:** Pages that still exceed the encoder's pixel limit at the wanted scale after cropping to their ink are cut into strips between text lines (`split_bands`, `prepare_bands`), one request per strip, texts joined with a newline. A single line wider than the limit is scaled down to fit.
+**Alternatives:** Let llama.cpp shrink the whole page (undoes the upscale, text becomes unreadable); fixed-height tiles (cuts through lines).
+**Why:** The model reads best at about 40 px lines; cutting only in blank gaps keeps every line whole.
+**Trade-offs:** One request per strip (slower for dense pages); no context across strips; a page with no gap wide enough falls back to the capped scale.
+**Revisit if:** Dense pages show errors at strip boundaries, or the encoder limit changes.
+
+---
+
+## 2026-12-11 — Model download: ureq with rustls, hand-written resume, sweep of old versions
+**Chosen:** `models.rs` downloads with `ureq` (feature `rustls`, proxy from the environment, 30 s connect timeout, no global timeout), resumes `.part` files with a `Range` request while hashing incrementally, and restarts from zero when the server answers 200. A version is moved from `.staging-<version>` to `<version>` only after every file verified; `activate` writes `active.json` through a temp file and rename, then deletes every other folder holding a `manifest.json`.
+**Alternatives:** `reqwest` (second HTTP stack next to the engine's `ureq`); downloading to the final folder and verifying afterwards (a failed update could break the working model).
+**Why:** `ureq` is already a dependency; HTTPS needs a TLS backend, which the loopback-only engine agent did not. The staging folder and the rename keep the previous model usable until the new one is complete and verified.
+**Trade-offs:** `Cargo.lock` pins `ureq` 3.5.0 (3.6.0 requires a rustls release missing from the local registry index); the hash of a `.part` is recomputed on resume; the sweep also deletes managed versions that are not the active one.
+**Revisit if:** The registry index serves `rustls` 0.23.48 (then `cargo update -p ureq` can go back to 3.6), or models grow large enough that re-hashing on resume is slow.
+
+---
+
+## 2026-12-11 — Tray app skeleton: config in tauri.conf.json, icons from Jomolhari, engine in managed state
+**Chosen:** App id, name, update URL, signing identity and (under `plugins.distribution`) the model manifest URL live in `src-tauri/tauri.conf.json` (G8); `tauri-build` accepts the unknown `distribution` plugin key, so no separate `distribution.json` was needed. `plugins.updater.pubkey` is empty until Task 8 and the updater plugin is not registered yet. The app icon and the three tray templates (outline = stopped, glyph with a dot = busy, filled = ready) are rendered by `scripts/make-icons.py` from the Tibetan letter ཨ in Jomolhari (OFL, installed at `~/Library/Fonts/Jomolhari-Regular.ttf`); the Android, iOS and Windows icon files `tauri icon` also writes are deleted. A `Supervisor` backed by the real engine is created in `app.rs` and kept in Tauri's managed state; its state callback switches the tray icon. `cli::log_path` became public so the tray app and the CLI share one log.
+**Alternatives:** A separate `distribution.json`; keeping all generated icon sizes (dead weight for a macOS-only bundle).
+**Why:** One file to edit for a hand-over; the supervisor is needed by the capture (Task 6) and settings (Task 7) work, and quitting must stop it so no `llama-server` outlives the app.
+**Trade-offs:** `npx tauri build` exits non-zero after bundling while `createUpdaterArtifacts` is true and no `TAURI_SIGNING_PRIVATE_KEY` is set (the signed `.app` is produced first); pass `--config '{"bundle":{"createUpdaterArtifacts":false}}'` until Task 8. `ps` RSS of the idle app is about 100 MB (release), mostly shared system-framework pages; `footprint` reports 24 MB.
+**Revisit if:** Windows or Linux builds start (icons and tray templates need other formats), or the 60 MB target is judged on RSS rather than physical footprint.
+
+---
+
+## 2026-12-11 — Capture flow: one capture at a time, model checked before Screen Recording, settings mirrored in the tray
+**Chosen:** `flow::run_capture` is pure (fakes for capture, OCR and clipboard); `app.rs` wires it on a worker thread. A capture requested while one runs is ignored silently (the shortcut is not queued). Order of checks: active model present, then Screen Recording (request plus a notification, then stop), then capture. The tray format items mirror `Settings` (unicode and Wylie mutually exclusive; "Keep line breaks" is `!join_lines`), every click is saved, and the check items are re-synced after each click because macOS flips a check item on its own. The engine is stopped on `RunEvent::Exit`, not only from the Quit item. `screencapture` writes to a `tempfile` path that is always deleted. Notifications come from the Rust side, so the plugins need no JS capability.
+**Alternatives:** Queueing captures; checking Screen Recording first; rebuilding the tray menu on each change.
+**Why:** A queued capture would open a second selector after the first finished, which surprises the user. A missing model makes the permission prompt pointless. Keeping item handles avoids rebuilding the menu while it closes.
+**Trade-offs:** With no model the app only notifies until the first-run window (Task 7) exists; a shortcut that cannot be registered is reported once at launch.
+**Revisit if:** Users double-press the shortcut expecting two captures, or the settings window (Task 7) changes the shortcut at runtime (then re-registration is needed).
+
+---
+
+## 2026-12-11 — Windows: auto-saved settings, download job slot, windows opened on the main thread
+**Chosen:** The settings window saves on every change (no Save button); `save_settings` validates `idle_minutes` against `IDLE_CHOICES`, registers a changed shortcut before anything else and unregisters the old one only after autostart succeeded, so a failure leaves the old shortcut live. One download job at a time: `Downloads` keeps the cancel flag of the running job and frees it before the terminal event (paused, done, error) goes out, so the window can restart at once; pause is the cancel flag, resume is a new job (partial files resume through `Range`). The manifest URL is settings override, else `TSO_MODEL_MANIFEST_URL`, else `plugins.distribution.modelManifestUrl`. A capture with no model now opens the first-run window instead of notifying. Windows are built through `run_on_main_thread` (the capture thread and menu callbacks are not the main thread). No interface-language selector until a second locale exists. Licence texts live in `src-tauri/licenses/` and reach the about window through the `licences` command (`include_str!`). The Apache-2.0 text is the standard one from a local crate copy; the model notice names BDRC and the Hugging Face repository only.
+**Alternatives:** A Save button; letting the UI pause by dropping the job; reading licence files at runtime from the bundle.
+**Why:** Auto-save matches the tray menu, which also saves each click; a slot cleared before the terminal event avoids a "download already running" error on instant resume; compiled-in licences cannot go missing from the bundle.
+**Trade-offs:** The shortcut recorder cannot capture combinations macOS reserves; the first-run window shows progress only from the next event if opened mid-download; pause latency is one 64 KiB read.
+**Revisit if:** A second locale is added (add the selector), or users report the window missing progress after reopening mid-download.
+
+---
+
+## 2026-12-11 — Updater: one signing key, kept outside the repository, update downloaded before it is offered
+**Chosen:** Updates are signed with a Tauri minisign key pair generated on the maintainer's Mac and stored in `~/.tauri/tibetan-screen-ocr.key` (private, mode 600) with its password in `~/.tauri/tibetan-screen-ocr.key.password`; only the public key is in `tauri.conf.json`. CI will receive the key and password as the GitHub secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (not set yet). Checks run 30 s after launch and every 24 h when "Check for updates automatically" is on (read on each tick); an update is downloaded and verified in the background and only then offered in the tray as "Restart to update to X", so installing is instant. Manual checks always notify; automatic ones only when an update is ready.
+**Alternatives:** Offering the update first and downloading on click; a key per release; storing the key in the repository or only in CI.
+**Why:** An installed app trusts exactly one public key, so continuity of that key is what keeps existing installs updatable. Downloading ahead avoids a stalled menu click and a half-installed state.
+**Trade-offs:** Losing the private key or its password means no existing install can ever update again: the key and password must be backed up in the maintainer's password manager. The 24 h tick holds an update in memory (about 20 MB) until restart or quit.
+**Revisit if:** The project is handed over to BDRC: the hand-over must include this key and password, or a final release signed with the old key that ships a new public key. Also revisit if the key is suspected to be exposed.
+
+---
+
+## 2026-12-11 — Release pipeline: draft releases published by hand, macOS-only CI for now
+**Chosen:** `release.yml` runs on `v*` tags, builds only `aarch64-apple-darwin`, signs with the Developer ID certificate, notarises through tauri-action's Apple API-key environment (`APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH` from the `APPLE_API_KEY_P8` secret) and creates a draft release; a verification step then checks the signatures, the tickets and that the signed `llama-server` runs (`--version`). The `.app` ticket (stapler) is fatal; a missing ticket on the `.dmg` only warns, since Tauri staples the app. Publishing the draft is manual. `ci.yml` runs on `macos-latest` only (fmt, clippy with `-D warnings`, tests, bench scorer), with an empty placeholder sidecar. Eight secrets are set by `scripts/set-release-secrets.sh`, never by hand-typing values.
+**Alternatives:** Publishing automatically on tag; an Apple ID and app-specific password for notarisation; a Linux or Windows CI matrix now.
+**Why:** The updater serves `latest.json` from the latest published release, so a release that fails the manual first-run check must not go live by itself. The API key avoids a personal Apple ID password in CI. Every crate here touches macOS-only APIs (Screen Recording, tray, Metal), so other runners would test nothing the product ships yet.
+**Trade-offs:** One extra manual click per release; the workflows cannot be run locally and the first tag run is the real test (what Tauri staples is unconfirmed); `macos-latest` image changes can break the build.
+**Revisit if:** Windows, Linux or Intel Mac builds start (add a matrix and non-macOS test jobs), or releases become frequent enough that the manual publish is a burden.
+
+---
+
+## 2026-12-11 — Review fixes: stall timeouts, per-strip cleanup, quietest cut row, settings ordering
+**Chosen:** Downloads fail after 30 s of silence (connect, response head, each body read) instead of waiting forever, with no total timeout; update checks time out after 30 s and the update download after 15 min in total. Each strip's answer is cleaned on its own and strips without Tibetan are dropped before joining. Strip cuts fall on the row with the least ink in the gap (the middle one on a tie). `save_settings` registers the new shortcut, applies autostart, writes the file, and only then commits the in-memory state and drops the old shortcut, undoing the earlier steps on any failure. Shortcuts are compared as parsed key combinations, and the live shortcut is unregistered while the settings recorder has focus. A capture file with content counts as a capture whatever the exit status of `screencapture`; an empty or missing file is a cancel.
+**Alternatives:** A total download timeout (breaks slow links on a multi-GB model); cutting bands at the gap middle (clips sparse marks); a plain string comparison of accelerators.
+**Why:** A half-open socket otherwise blocks the download thread, so Pause does nothing and Resume reports a running download. Joining before cleanup left a literal "empty page" line in the middle of the copied text. Writing the file before committing means a failed write cannot leave the app running on settings that are not on disk.
+**Trade-offs:** A link that sends nothing for 30 s counts as stalled (the partial file is kept and resumes). A non-zero `screencapture` exit with no image is now silent, so a real capture failure with no file looks like a cancel. If the settings window closes while recording, the shortcut stays paused until the field loses focus.
+**Revisit if:** Users on slow links report spurious stalls, or silent capture failures show up in practice.
+
+---
+
+---
+
+## 2026-12-11 — App and menu bar icon: ཨ inside capture corners, saffron
+**Chosen:** User decision, from three rendered options: the Tibetan letter ཨ (Jomolhari, OFL) inside four square capture corners, white on a saffron squircle for the app icon; the same shape as a monochrome template in the menu bar. Stopped = everything at 45%; ready = solid; loading/reading = solid letter with the corners blinking (two frames, 500 ms), as the spec's "animated" tray state. The letter is centred on its ink bounds, not on the font's box.
+**Alternatives:** The first icon (letter alone, outline when stopped, a dot when busy); a dashed selection rectangle on dark blue; the letter with a crosshair.
+**Why:** Jérémy found the outlined menu bar glyph hard to read and the letter off-centre. A dot for "busy" read as an exclamation mark next to the letter, so the corners carry the activity instead.
+**Trade-offs:** The letter is smaller in the menu bar than a letter-only icon.
+**Revisit if:** Testers find the stopped (45%) state too faint to spot.
+
+## 2026-12-11 — Capture feedback: notification, sound or both, with sounds the OS ships
+**Chosen:** A `feedback` setting (`notification`, `sound`, `both`; default `both`) and two sound choices stored as stable ids (`"screenshot"` for macOS's own screenshot sound, `"system:<Name>"` for a `.aiff` of `/System/Library/Sounds`, `null` for none), resolved to a path only when played. Defaults: Screenshot on success, Basso on failure. Finding no Tibetan text plays the failure sound; a cancel is silent. Sounds play through `/usr/bin/afplay`, spawned and reaped on a helper thread. With "sound" only, capture results post no notification; notifications that ask the user to act (Screen Recording, shortcut registration, missing model) are unaffected. The sound list is read from the system folder, so it follows the OS. The settings window is now 560x720 points so the extra section fits without scrolling, even with a download in progress.
+**Alternatives:** Storing paths; bundling sound files; `NSSound` through Objective-C bindings; a fixed list of names.
+**Why:** Ids survive OS moves of the files and cannot point the player at arbitrary paths (names are checked before they are joined to the folder). `afplay` ships with every macOS and needs no new dependency. Shipping no sound files keeps the repository free of Apple assets.
+**Trade-offs:** If Apple removes or renames a sound, that choice silently plays nothing (it shows as "None" in the window). Sound-only users with a silent failure sound get no sign of a failed capture except the app log.
+**Revisit if:** The app ships on another OS, or users ask for their own sound files.
+
+---
+
+## 2026-12-11 — App event log: a small module and chrono, no logging framework
+**Chosen:** `src-tauri/src/applog.rs` appends one line per event to `app.log` in the engine log's folder (`~/Library/Caches/tibetan-screen-ocr/`), rotated at 5 MB with `ocr_core::engine::rotate_log`, line breaks folded so each event stays on one line, a mutex so threads do not interleave. Events: app start (version) and quit, each capture (cancelled, no text, copied with the character count, failed with the message; selection time and OCR time apart), engine start with load time, restart after an exit, failed start, idle stop, requested stop and unexpected exit (the supervisor gained an event sink for this), downloads (start, pause, done, error), update checks and installs, saved settings (names of the changed fields only). Local timestamps come from `chrono` with only its `clock` feature, which Tauri already pulls in, so no new crate is built.
+**Alternatives:** `log` + `simplelog`/`fern`, `tracing` + `tracing-appender`; UTC timestamps from `std` alone; `libc::localtime_r` by hand.
+**Why:** A dozen call sites do not need levels, filters or targets, and a framework would also capture the noise of every dependency that logs. Users read this log next to their own clock, so local time with the offset matters; `chrono` gives it safely and costs nothing extra in the tree, where hand-written `localtime_r` would need `unsafe`.
+**Trade-offs:** No log levels; nothing goes to the macOS unified log (Console.app). The capture-failed line includes the engine's error, which can quote the last lines of `llama-server.log` but never the recognised text, and the clipboard is never read.
+**Revisit if:** Diagnosis needs debug-level detail or structured logs, or the app grows enough call sites that a framework pays for itself.
+
+---
+
+## 2026-12-11 — Bundled CC0 sounds as the feedback defaults
+**Chosen:** User decision, from A/B listening against CleanShot X's capture and error sounds: the app ships two CC0 sounds, `app:pop` (Kenney "drop_002") for success and `app:buzz` (Freesound 849841 "ui-popup-sfx" by JeffPearson) for failure, as the defaults. They live in `src-tauri/sounds/` (credits in `CREDITS.md` there), are bundled as resources and listed first in the sound menus, before the macOS sounds. App sound ids are checked against a fixed list before a path is built. This supersedes the "no bundled sound files" part of the previous feedback entry.
+**Alternatives:** CleanShot's own files (proprietary, not ours to ship; playing them from a local CleanShot install was offered); sounds synthesised from scratch (judged too different by Jérémy); the macOS Screenshot and Basso sounds (kept as choices).
+**Why:** Jérémy wants the feel of CleanShot's pop and "errr". The two CC0 files were the closest of about 480 candidates (five Kenney packs and a CC0-filtered Freesound search), ranked by spectrogram distance over the first 250 ms, then chosen by ear.
+**Trade-offs:** About 100 KB of WAV in the bundle. The buzz comes from Freesound's high-quality MP3 preview (the original needs an account), which is inaudible at this length. Existing settings files that saved the old defaults keep them.
+**Revisit if:** The app ships on another OS (the WAV files are portable, `afplay` is not).
+
+---
+
+## 2026-12-11 — Settings window: System Settings layout, clickable sounds, custom sounds
+**Chosen:** User decision, from a canvas of five rendered styles (https://claude.ai/artifact/1mhV2nZEQV9xjS2U9HoAeJ): on macOS, a System Settings window: a sidebar of five sections (General, Capture, Feedback, Engine, Model) with coloured tiles, one section shown at a time, the traffic lights over the sidebar (overlay title bar), 760x600 points. Feedback uses two switches (notification, sound; the last one on cannot be turned off) mapped onto the existing `feedback` setting, and one radio group of sound buttons per event: a click plays the sound and picks it. Users add their own sounds ("Custom sound…"): AIFF, WAV, MP3, M4A or CAF, at most 5 MB and 5 seconds (measured with `afinfo`, which also rejects files that are not audio), copied into `<app data>/sounds/` under a sanitised, unique name, with the id `custom:<file name>`; they appear in both lists and are removed with a × shown on hover or focus. Removing a sound in use puts that event back on its default. The bundled `app:pop` is labelled "Bubble", since macOS has its own "Pop". On Windows the Fluent style (artboard C) and on Linux the GNOME/Adwaita style (artboard E) come in Phase 3 as stylesheets over the same markup.
+**Alternatives:** Toolbar tabs (macOS 26 style, A); one branded look on every OS (D); keeping pop-up menus with a Play button; a file-picker plugin (`tauri-plugin-dialog`) instead of an `<input type="file">` whose bytes are sent as a raw IPC body.
+**Why:** Jérémy picked B and asked to try sounds without a pop-up menu and to add his own. Native styles per OS because a settings window is where a web-based app looks most foreign; one markup keeps the logic and tests single. The raw IPC body avoids a new plugin and lets Rust do every check on the bytes it writes.
+**Trade-offs:** About 18 buttons per list on macOS (two lists fit the window without scrolling today; a Mac with many more system sounds would scroll the pane). The sidebar has no search field (five sections). Custom sounds are checked with `afinfo`, so the import is macOS-only until Phase 3.
+**Revisit if:** The sound lists grow past the window, or users want to manage many custom sounds.
+
+---
+
+## 2026-12-11 — Seven bundled sounds, Drop 4 by default; windows shown once drawn
+**Chosen:** User decision: the app ships Kenney's four "drop" sounds (`app:drop1` … `app:drop4`, labelled Drop 1–4) and three error sounds (`app:buzz`, `app:balloon`, `app:deny`, from Freesound, all CC0); defaults are Drop 4 for success and Buzz for failure. The earlier `app:pop` id (= Drop 2) is gone: the app was not released, so no settings file outside Jérémy's needed migrating. Separately, every window is now built hidden and in the light theme, and its page shows it once its content is drawn, with a 1.5 s fallback in Rust.
+**Alternatives:** Keeping `app:pop` as an alias; giving the drops descriptive names.
+**Why:** Jérémy refers to the sounds by their Kenney numbers. The settings window used to open as an empty dark window (macOS in dark mode) before the light page replaced it.
+**Trade-offs:** Up to 1.5 s with no window if a page fails before drawing.
+**Revisit if:** A page legitimately needs longer than 1.5 s before it can draw.
+
+---

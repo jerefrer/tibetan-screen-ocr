@@ -1,12 +1,15 @@
 # Tibetan Screen OCR
 
-Select a region of the screen, get the Tibetan text in it, offline. This repository is the beta: today it
-ships the OCR engine and a command line that reads image files; the tray app follows (see
-`docs/superpowers/specs/2026-12-11-screen-ocr-tool-design.md`).
+Select a region of the screen, get the Tibetan text in it, offline. A macOS menu bar app (Apple Silicon,
+macOS 12 or later): press the shortcut, drag over Tibetan text, and the recognised text is on the
+clipboard. It also has a command line that reads image files. Design:
+`docs/superpowers/specs/2026-12-11-screen-ocr-tool-design.md`.
 
 It is an unofficial tool. It runs the [Yigdzin OCR model by BDRC](https://huggingface.co/BDRC/tibetan-ocr)
 (Apache-2.0), converted to GGUF, in [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with a small
-patch for the model's image-token positions (`third_party/llama.cpp/`).
+patch for the model's image-token positions (`third_party/llama.cpp/`). The capture sounds are CC0, by
+[Kenney](https://kenney.nl) and, on [Freesound](https://freesound.org), JeffPearson, Sadiquecat and ciapaqua
+(`src-tauri/sounds/CREDITS.md`).
 
 ## Building
 
@@ -20,6 +23,53 @@ cargo build --release              # -> target/release/tibetan-screen-ocr
 The model files are not in git. Until the model repository is published, convert them as described in
 `spike/README.md` (text model Q4_K_M + vision encoder f16).
 
+## Building the app
+
+Needs Rust 1.88+, Node 22+, CMake and the Xcode command line tools.
+
+```sh
+npm ci
+scripts/build-llama-server.sh                  # patched llama-server -> src-tauri/binaries/llama-server-<triple>
+npx tauri build                                # -> target/release/bundle/macos/Tibetan Screen OCR.app and a .dmg
+```
+
+Without `TAURI_SIGNING_PRIVATE_KEY` set, `createUpdaterArtifacts` makes `tauri build` fail after it has
+bundled; for a local build add `--config '{"bundle":{"createUpdaterArtifacts":false}}'`. To test the first
+run locally, serve a model folder as described in "Model manifest and first-run download" and launch the app
+with `TSO_MODEL_MANIFEST_URL` pointing at it.
+
+The app writes one line per event (start, each capture's outcome and timings, engine starts and stops,
+downloads, update checks, saved settings) to `~/Library/Caches/tibetan-screen-ocr/app.log`, next to the
+server log; the tray's "Open log folder" opens that folder. It never logs the recognised text.
+
+## Releasing
+
+CI (`.github/workflows/ci.yml`) checks formatting, clippy, tests and the bench scorer on every push to `main`
+and every pull request. A release is built by `.github/workflows/release.yml` for Apple Silicon only:
+
+1. One-off: run `scripts/set-release-secrets.sh <cert.p12> <AuthKey_XXXX.p8> <key-id> <issuer-id>` to set
+   the eight repository secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
+   `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_P8`, `TAURI_SIGNING_PRIVATE_KEY`,
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`).
+2. Run the bench (`bench/run.sh`), bump `version` in `src-tauri/Cargo.toml`, commit, and tag `vX.Y.Z`
+   (the workflow fails if the tag and the version differ). Push the tag.
+3. CI builds the patched server, signs the app with the Developer ID certificate, notarises it, creates the
+   updater artefacts and a **draft** GitHub release, then checks the signature, the hardened runtime on the
+   bundled `llama-server`, Gatekeeper, the notarisation tickets and that the sidecar launches.
+4. Open the draft, install the `.dmg` on a clean Mac (a first-run test against the model download), then
+   publish. Installed apps pick up the release through `latest.json` once it is published.
+
+## Model manifest and first-run download
+
+The app downloads the model from a `manifest.json` next to the files (SHA-256 per file, resumable, switched
+atomically). Build one with `scripts/make-manifest.py <dir> <version> > manifest.json`. To test the first run
+locally, serve a folder holding the GGUF files and the manifest and point the app at it:
+
+```sh
+python3 -m http.server 8000                                  # in that folder
+TSO_MODEL_MANIFEST_URL=http://127.0.0.1:8000/manifest.json   # when launching the app
+```
+
 ## Command line
 
 ```sh
@@ -32,7 +82,8 @@ tibetan-screen-ocr ocr [--wylie] [--join-lines] [--format text|json] \
 - `--wylie`: Extended Wylie instead of Tibetan Unicode. `--join-lines`: one line per image.
 - `--format json`: one JSON report with each file's text, error, timing and preprocessing (used by the bench).
 - The model folder must hold exactly one text model and one `*mmproj*` vision encoder `.gguf` file.
-  Default: the platform data folder (`~/Library/Application Support/tibetan-screen-ocr/models` on macOS).
+  Default: the platform data folder (`~/Library/Application Support/tibetan-screen-ocr/models` on macOS);
+  if the app downloaded a model there (`active.json` names its version folder), that version is used.
 - The OCR server starts for the run and stops at the end. It listens on 127.0.0.1 only, with a random API
   key. Its log is in the platform cache folder (`~/Library/Caches/tibetan-screen-ocr/llama-server.log`).
 

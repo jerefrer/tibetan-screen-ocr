@@ -1,13 +1,33 @@
 [package]
 name = "tibetan-screen-ocr"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "Select a region of the screen, get the Tibetan text in it"
 
+[build-dependencies]
+tauri-build = { version = "2.5", features = [] }
+
 [dependencies]
 ocr-core = { path = "../crates/ocr-core" }
+tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3"
+core-graphics = "0.25"
+tauri-plugin-global-shortcut = "2.4"
+tauri-plugin-clipboard-manager = "2.5"
+tauri-plugin-notification = "2.8"
+tauri-plugin-autostart = "2.7"
+tauri-plugin-updater = "2"
+# Local time for the app log; already in the dependency tree through Tauri.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# Hide the settings window's unused minimise and zoom buttons. Already in the tree through Tauri.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSButton", "NSControl", "NSView", "NSResponder"] }
 
 [dev-dependencies]
-serde_json = "1"
-tempfile = "3"
+sha2 = "0.10"

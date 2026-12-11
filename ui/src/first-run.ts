@@ -1,0 +1,108 @@
+import { closeWindow, formatBytes, invoke, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
+
+interface Progress {
+  downloaded: number;
+  total: number;
+  state: "running" | "paused" | "verifying" | "done" | "error";
+  message: string | null;
+}
+interface ModelStatus {
+  version: string | null;
+  bytes: number;
+}
+interface Settings {
+  shortcut: string;
+}
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+let modelReady = false;
+let screenReady = false;
+let shortcut = "";
+
+function refreshReady(): void {
+  const ready = $("ready");
+  ready.hidden = !(modelReady && screenReady);
+  ready.textContent = t("first_run.ready", { shortcut: prettyShortcut(shortcut) });
+}
+
+function showProgress(p: Progress): void {
+  const bar = $<HTMLProgressElement>("bar");
+  const status = $("model-status");
+  const download = $<HTMLButtonElement>("download");
+  const pause = $("pause");
+  status.className = "muted";
+  bar.hidden = p.state === "done";
+  status.hidden = false;
+  if (p.total > 0) {
+    bar.max = p.total;
+    bar.value = p.downloaded;
+  }
+  const amounts = { done: formatBytes(p.downloaded), total: formatBytes(p.total) };
+  pause.hidden = !(p.state === "running");
+  download.hidden = p.state === "running" || p.state === "verifying" || p.state === "done";
+  download.disabled = false;
+  switch (p.state) {
+    case "running":
+      status.textContent = t("first_run.progress", amounts);
+      break;
+    case "verifying":
+      status.textContent = t("first_run.verifying");
+      break;
+    case "paused":
+      status.textContent = t("first_run.paused", amounts);
+      download.textContent = t("first_run.resume");
+      break;
+    case "done":
+      status.textContent = t("first_run.model_ready");
+      status.className = "ok";
+      modelReady = true;
+      refreshReady();
+      break;
+    case "error":
+      status.textContent = t("first_run.error", { message: p.message ?? "" });
+      status.className = "error";
+      download.textContent = t("first_run.retry");
+      break;
+  }
+}
+
+async function pollScreenRecording(): Promise<void> {
+  const granted = await invoke<boolean>("screen_recording_status");
+  const status = $("screen-status");
+  status.textContent = t(granted ? "first_run.screen_granted" : "first_run.screen_missing");
+  status.className = granted ? "ok" : "muted";
+  screenReady = granted;
+  refreshReady();
+}
+
+async function main(): Promise<void> {
+  await loadLocale();
+  shortcut = (await invoke<Settings>("get_settings")).shortcut;
+  await listen<Progress>("download-progress", showProgress);
+
+  const model = await invoke<ModelStatus>("model_status");
+  if (model.bytes > 0) {
+    modelReady = true;
+    $("download").hidden = true;
+    $("model-status").hidden = false;
+    $("model-status").textContent = t("first_run.model_ready");
+    $("model-status").className = "ok";
+  }
+
+  $("download").addEventListener("click", () => {
+    $<HTMLButtonElement>("download").disabled = true;
+    invoke("start_download").catch((e) =>
+      showProgress({ downloaded: 0, total: 0, state: "error", message: String(e) }),
+    );
+  });
+  $("pause").addEventListener("click", () => void invoke("pause_download"));
+  $("open-screen").addEventListener("click", () => void invoke("open_screen_recording_settings"));
+  $("close").addEventListener("click", () => void closeWindow());
+
+  await pollScreenRecording();
+  await revealWindow();
+  setInterval(() => void pollScreenRecording(), 1500);
+}
+
+void main();

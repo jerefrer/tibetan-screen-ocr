@@ -30,10 +30,13 @@ pub struct PrepInfo {
     pub scale: f64,
     /// Whether the image was cropped to its ink to stay within the encoder's pixel limit.
     pub cropped: bool,
+    /// Number of encoder strips the capture was cut into (1 when it fits).
+    pub bands: usize,
 }
 
-/// Heights of the inked text bands, top to bottom, after dropping noise and small bands.
-pub fn line_heights(gray: &GrayImage) -> Vec<u32> {
+/// Inked row runs `[start, end)`, top to bottom, before any filtering. A run closes after more than
+/// two blank rows (a literal port of prep.py).
+fn row_runs(gray: &GrayImage) -> Vec<(u32, u32)> {
     let width = gray.width() as usize;
     let min_ink = f64::max(2.0, 0.01 * width as f64);
     let rows: Vec<bool> = gray
@@ -42,8 +45,7 @@ pub fn line_heights(gray: &GrayImage) -> Vec<u32> {
         .map(|row| row.iter().filter(|&&v| v < INK_BELOW).count() as f64 > min_ink)
         .collect();
 
-    // Literal port of prep.py: a run closes after more than two blank rows.
-    let mut runs: Vec<u32> = Vec::new();
+    let mut runs: Vec<(u32, u32)> = Vec::new();
     let mut start: Option<usize> = None;
     let mut gap = 0usize;
     for (y, &on) in rows.iter().enumerate() {
@@ -55,15 +57,21 @@ pub fn line_heights(gray: &GrayImage) -> Vec<u32> {
         } else if let Some(s) = start {
             gap += 1;
             if gap > 2 {
-                runs.push((y - gap - s + 1) as u32);
+                runs.push((s as u32, (y - gap + 1) as u32));
                 start = None;
                 gap = 0;
             }
         }
     }
     if let Some(s) = start {
-        runs.push((rows.len() - gap - s) as u32);
+        runs.push((s as u32, (rows.len() - gap) as u32));
     }
+    runs
+}
+
+/// Heights of the inked text bands, top to bottom, after dropping noise and small bands.
+pub fn line_heights(gray: &GrayImage) -> Vec<u32> {
+    let mut runs: Vec<u32> = row_runs(gray).into_iter().map(|(s, e)| e - s).collect();
     runs.retain(|&h| h >= 3);
     let Some(&tallest) = runs.iter().max() else { return runs };
     runs.retain(|&h| h as f64 >= 0.4 * tallest as f64);
@@ -190,11 +198,11 @@ pub fn prepare(img: &DynamicImage) -> (RgbImage, PrepInfo) {
         }
         if exceeds_encoder_limit(rgb.width(), rgb.height(), scale) {
             let limit = (MAX_PIXELS / (rgb.width() as f64 * rgb.height() as f64)).sqrt();
-            scale = scale.min(limit).max(1.0);
+            scale = scale.min(limit);
             capped = true;
         }
     }
-    if scale > 1.05 {
+    if scale > 1.05 || capped {
         // Rounding as Python does keeps parity with prep.py; a capped size rounds down to stay under the limit.
         let size = |v: u32| {
             let s = v as f64 * scale;
@@ -210,8 +218,100 @@ pub fn prepare(img: &DynamicImage) -> (RgbImage, PrepInfo) {
             lines,
             scale,
             cropped,
+            bands: 1,
         },
     )
+}
+
+/// The row of `[from, to)` with the fewest ink pixels; among equals, the one closest to the middle
+/// (the lower one when two are equally close).
+fn quietest_row(gray: &GrayImage, from: u32, to: u32) -> u32 {
+    let mid = (from + to) / 2;
+    (from..to)
+        .min_by_key(|&y| {
+            let ink = (0..gray.width())
+                .filter(|&x| gray.get_pixel(x, y)[0] < INK_BELOW)
+                .count();
+            (ink, y.abs_diff(mid), y)
+        })
+        .unwrap_or(mid)
+}
+
+/// Cut a page into half-open row ranges, contiguous and covering the whole image, so that each band
+/// stays within the encoder's pixel limit at `scale`. Cuts fall in the gap between two text lines, on
+/// its row with the least ink (the middle one on a tie), so sparse marks below the ink threshold are
+/// not clipped. A single line taller than the limit stays alone in its band.
+pub fn split_bands(gray: &GrayImage, scale: f64) -> Vec<(u32, u32)> {
+    let height = gray.height();
+    let runs = row_runs(gray);
+    if runs.len() < 2 {
+        return vec![(0, height)];
+    }
+    // `ends[i]`: where the band would stop if line `i` is its last one.
+    let ends: Vec<u32> = (0..runs.len())
+        .map(|i| match runs.get(i + 1) {
+            Some(next) => quietest_row(gray, runs[i].1, next.0),
+            None => height,
+        })
+        .collect();
+    let fits = |start: u32, end: u32| !exceeds_encoder_limit(gray.width(), end - start, scale);
+    let mut bands = Vec::new();
+    let mut start = 0;
+    for i in 1..runs.len() {
+        if !fits(start, ends[i]) {
+            bands.push((start, ends[i - 1]));
+            start = ends[i - 1];
+        }
+    }
+    bands.push((start, height));
+    bands
+}
+
+/// Like [`prepare`], but a page that cannot fit the encoder at the wanted scale, even after cropping to
+/// its ink, comes back as several strips cut between text lines, top to bottom. Callers join the
+/// strips' texts with a newline. Anything that fits yields the single image `prepare` returns.
+pub fn prepare_bands(img: &DynamicImage) -> Vec<(RgbImage, PrepInfo)> {
+    let mut rgb = to_rgb(img);
+    let mut gray = pil_gray(&rgb);
+    let pixels = gray.as_raw().len().max(1) as f64;
+    let inverted = gray.as_raw().iter().map(|&v| v as f64).sum::<f64>() / pixels < 128.0;
+    if inverted {
+        image::imageops::invert(&mut rgb);
+        image::imageops::invert(&mut gray);
+    }
+    let (mut line_px, _) = measure(&gray);
+    let mut scale = scale_for(line_px, rgb.height());
+    if !exceeds_encoder_limit(rgb.width(), rgb.height(), scale) {
+        return vec![prepare(img)];
+    }
+    if let Some((x, y, w, h)) = ink_bounds(&gray, CROP_MARGIN_PX)
+        && (w, h) != rgb.dimensions()
+    {
+        rgb = image::imageops::crop_imm(&rgb, x, y, w, h).to_image();
+        gray = image::imageops::crop_imm(&gray, x, y, w, h).to_image();
+        (line_px, _) = measure(&gray);
+        scale = scale_for(line_px, rgb.height());
+    }
+    if !exceeds_encoder_limit(rgb.width(), rgb.height(), scale) {
+        return vec![prepare(img)];
+    }
+    let ranges = split_bands(&gray, scale);
+    if ranges.len() == 1 {
+        return vec![prepare(img)];
+    }
+    let count = ranges.len();
+    ranges
+        .into_iter()
+        .map(|(top, bottom)| {
+            // Cut from the already inverted page, so every strip is judged on dark-on-light text.
+            let strip =
+                DynamicImage::ImageRgb8(image::imageops::crop_imm(&rgb, 0, top, rgb.width(), bottom - top).to_image());
+            let (out, mut info) = prepare(&strip);
+            info.inverted = inverted;
+            info.bands = count;
+            (out, info)
+        })
+        .collect()
 }
 
 /// Encode as PNG, the format sent to the engine.
@@ -420,5 +520,88 @@ mod tests {
         let g = gray_with_bands(400, 200, &[(80, 120)]);
         let (_, info) = prepare(&rgb_from_gray(&g));
         assert!(!info.cropped);
+    }
+
+    #[test]
+    fn should_return_one_band_when_image_fits_limit() {
+        let g = gray_with_bands(600, 200, &[(20, 40), (80, 100), (140, 160)]);
+        let img = rgb_from_gray(&g);
+        let bands = prepare_bands(&img);
+        assert_eq!(bands.len(), 1);
+        assert_eq!(bands[0].0, prepare(&img).0);
+        assert_eq!(bands[0].1.bands, 1);
+    }
+
+    fn page_of_sixty_lines() -> GrayImage {
+        let lines: Vec<(u32, u32)> = (0..60).map(|i| (10 + 50 * i, 30 + 50 * i)).collect();
+        gray_with_bands(1200, 3000, &lines)
+    }
+
+    #[test]
+    fn should_cut_bands_only_in_gaps_when_page_exceeds_limit() {
+        let g = page_of_sixty_lines();
+        let bands = split_bands(&g, 2.0);
+        assert!(bands.len() > 1);
+        assert_eq!(bands.first().unwrap().0, 0);
+        assert_eq!(bands.last().unwrap().1, 3000);
+        for pair in bands.windows(2) {
+            assert_eq!(pair[0].1, pair[1].0, "bands must be contiguous");
+            let cut = pair[1].0;
+            assert_eq!(g.get_pixel(0, cut - 1)[0], 255, "ink above cut {cut}");
+            assert_eq!(g.get_pixel(0, cut)[0], 255, "ink below cut {cut}");
+        }
+        for &(top, bottom) in &bands {
+            assert!(!exceeds_encoder_limit(1200, bottom - top, 2.0), "band {top}..{bottom}");
+        }
+        let prepared = prepare_bands(&rgb_from_gray(&g));
+        assert_eq!(prepared.len(), bands.len());
+        for (out, info) in &prepared {
+            assert!(
+                (out.width() * out.height()) as f64 <= MAX_PIXELS,
+                "{:?}",
+                out.dimensions()
+            );
+            assert_eq!(info.bands, bands.len());
+        }
+    }
+
+    #[test]
+    fn should_cut_at_row_with_least_ink_when_gap_holds_sparse_marks() {
+        // Sixty lines; a few dark pixels (below the 1% row threshold) sit on the middle row of every gap.
+        let mut g = page_of_sixty_lines();
+        for i in 0..59u32 {
+            let mid = (30 + 50 * i + 10 + 50 * (i + 1)) / 2;
+            for x in 100..104 {
+                g.put_pixel(x, mid, Luma([0]));
+            }
+        }
+        let bands = split_bands(&g, 2.0);
+        assert!(bands.len() > 1);
+        for pair in bands.windows(2) {
+            let cut = pair[1].0;
+            let ink = |y: u32| (0..g.width()).filter(|&x| g.get_pixel(x, y)[0] < INK_BELOW).count();
+            assert_eq!(ink(cut), 0, "cut row {cut} holds ink");
+            assert_eq!(ink(cut - 1), 0, "row above cut {cut} holds ink");
+        }
+    }
+
+    #[test]
+    fn should_pick_closest_to_middle_when_several_rows_are_equally_quiet() {
+        let g = gray_with_bands(100, 100, &[]);
+        assert_eq!(quietest_row(&g, 30, 60), 45);
+    }
+
+    #[test]
+    fn should_fall_back_to_capped_scale_when_one_line_exceeds_limit() {
+        let g = GrayImage::from_fn(4200, 400, |x, y| {
+            if (100..4100).contains(&x) && (50..350).contains(&y) {
+                Luma([0])
+            } else {
+                Luma([255])
+            }
+        });
+        let bands = prepare_bands(&rgb_from_gray(&g));
+        assert_eq!(bands.len(), 1);
+        assert!((bands[0].0.width() * bands[0].0.height()) as f64 <= MAX_PIXELS);
     }
 }

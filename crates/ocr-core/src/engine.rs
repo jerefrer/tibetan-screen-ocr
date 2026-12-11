@@ -2,7 +2,7 @@
 //! API key, and the client that sends it one image at a time.
 
 use std::ffi::OsString;
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -20,6 +20,22 @@ pub const CONTEXT_SIZE: u32 = 8192;
 const PROMPT_TEXT: &str = "Extract all Tibetan text. Preserve line breaks.";
 const FALLBACK_MEDIA_MARKER: &str = "<__media__>";
 const LOG_TAIL_LINES: usize = 20;
+const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Move `path` to `<name>.1` (replacing an older one) when it is larger than `max_bytes`.
+/// A missing file is fine.
+pub fn rotate_log(path: &Path, max_bytes: u64) -> std::io::Result<()> {
+    match std::fs::metadata(path) {
+        Ok(meta) if meta.len() > max_bytes => {
+            let mut rotated = path.as_os_str().to_owned();
+            rotated.push(".1");
+            std::fs::rename(path, rotated)
+        }
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -204,6 +220,9 @@ pub fn server_command(cfg: &EngineConfig, port: u16, api_key: &str) -> Command {
     for key in inherited_llama_vars(std::env::vars_os().map(|(k, _)| k)) {
         cmd.env_remove(key);
     }
+    // The patched server polls this and exits when its parent is gone (see
+    // third_party/llama.cpp/llama.cpp-parent-watch.patch).
+    cmd.env("TSO_PARENT_PID", std::process::id().to_string());
     if let Some(app_dir) = cfg.log_path.parent() {
         cmd.env(if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" }, app_dir);
     }
@@ -287,7 +306,13 @@ impl Engine {
         if let Some(dir) = cfg.log_path.parent() {
             std::fs::create_dir_all(dir).map_err(EngineError::Spawn)?;
         }
-        let log = File::create(&cfg.log_path).map_err(EngineError::Spawn)?;
+        // A log that cannot be rotated only grows; it must not keep the engine from starting.
+        let _ = rotate_log(&cfg.log_path, MAX_LOG_BYTES);
+        let log = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&cfg.log_path)
+            .map_err(EngineError::Spawn)?;
         let port = free_loopback_port().map_err(EngineError::Spawn)?;
         let api_key = random_key();
         let child = server_command(&cfg, port, &api_key)
@@ -381,6 +406,11 @@ impl Engine {
             .as_str()
             .map(str::to_owned)
             .ok_or_else(|| EngineError::BadResponse(format!("no `content` in {body}")))
+    }
+
+    /// False once the server process has exited.
+    pub fn is_running(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
     }
 
     pub fn pid(&self) -> u32 {
@@ -589,5 +619,36 @@ mod tests {
             envs.contains(&(OsStr::new("MTMD_SEQUENTIAL_IMAGE_POS"), Some(OsStr::new("1")))),
             "{envs:?}"
         );
+    }
+
+    #[test]
+    fn should_pass_parent_pid_when_building_server_command() {
+        let cmd = server_command(&cfg(99), 8091, "k");
+        let envs: Vec<_> = cmd.get_envs().collect();
+        let pid = std::process::id().to_string();
+        assert!(
+            envs.contains(&(OsStr::new("TSO_PARENT_PID"), Some(OsStr::new(&pid)))),
+            "{envs:?}"
+        );
+    }
+
+    #[test]
+    fn should_rotate_log_when_larger_than_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("engine.log");
+        std::fs::write(&log, vec![b'a'; 100]).unwrap();
+        rotate_log(&log, 50).unwrap();
+        assert!(!log.exists());
+        assert_eq!(std::fs::read(dir.path().join("engine.log.1")).unwrap().len(), 100);
+    }
+
+    #[test]
+    fn should_keep_log_when_smaller_than_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("engine.log");
+        std::fs::write(&log, b"abc").unwrap();
+        rotate_log(&log, 50).unwrap();
+        assert!(log.exists());
+        rotate_log(&dir.path().join("missing.log"), 50).unwrap();
     }
 }

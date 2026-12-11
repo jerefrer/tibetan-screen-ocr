@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Build and typecheck the UI
+        run: |
+          npm run build:ui
+          npm run typecheck
+
+      # tauri-build fails when the externalBin file is missing; an empty file is enough for checks and tests.
+      - name: Create a placeholder sidecar
+        run: |
+          mkdir -p src-tauri/binaries
+          touch src-tauri/binaries/llama-server-aarch64-apple-darwin
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Test the bench scorer
+        run: python3 -m unittest bench/test_score.py

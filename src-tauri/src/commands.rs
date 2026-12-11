@@ -1,0 +1,430 @@
+//! Commands the windows call, and the events they listen to.
+
+use std::sync::Arc;
+
+use ocr_core::engine::ModelFiles;
+use ocr_core::models::{active_model, models_root, resolve_model_dir};
+use ocr_core::supervisor::Supervisor;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_autostart::ManagerExt as _;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+
+use crate::app::{AppState, idle_timeout};
+use crate::applog;
+use crate::capture::{has_screen_recording, request_screen_recording};
+use crate::custom_sounds::{self, ImportError};
+use crate::download::{Downloads, Progress, State as DownloadState, manifest_url};
+use crate::feedback::{self, Sound};
+use crate::locale::{t, t_with};
+use crate::settings::{self, IDLE_CHOICES, Settings};
+use crate::tray::TrayItems;
+
+/// Refuse values the settings window never offers.
+fn validate(s: &Settings) -> Result<(), String> {
+    if !IDLE_CHOICES.contains(&s.idle_minutes) {
+        return Err(format!("unsupported idle timeout: {:?}", s.idle_minutes));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<AppState>) -> Settings {
+    state.settings().clone()
+}
+
+/// Whether two accelerator strings name the same key combination (`CommandOrControl` versus `Command`,
+/// case, modifier order). Strings that do not parse are compared as text.
+fn same_shortcut(a: &str, b: &str) -> bool {
+    match (a.parse::<Shortcut>(), b.parse::<Shortcut>()) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// Apply and persist new settings. Order: validate, register the new shortcut (the old one stays live),
+/// autostart, write the file, and only then commit the in-memory state and drop the old shortcut. Any
+/// failure on the way undoes what was done and leaves the old settings in force.
+#[tauri::command]
+pub fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> Result<(), String> {
+    let changed = applog::changed_settings(&state.settings(), &settings).join(", ");
+    let result = apply_settings(&app, &state, settings);
+    match &result {
+        Ok(()) => applog::log(&format!("settings: saved ({changed})")),
+        Err(e) => applog::log(&format!("settings: could not save ({changed}): {e}")),
+    }
+    result
+}
+
+fn apply_settings(app: &AppHandle, state: &State<AppState>, settings: Settings) -> Result<(), String> {
+    validate(&settings)?;
+    let old = state.settings().clone();
+
+    let shortcut_changed = !same_shortcut(&settings.shortcut, &old.shortcut);
+    if shortcut_changed {
+        app.global_shortcut()
+            .register(settings.shortcut.as_str())
+            .map_err(|e| format!("{}: {e}", settings.shortcut))?;
+    }
+    let undo_shortcut = |app: &AppHandle| {
+        if shortcut_changed {
+            let _ = app.global_shortcut().unregister(settings.shortcut.as_str());
+        }
+    };
+
+    let autostart_changed = settings.start_at_login != old.start_at_login;
+    let set_autostart = |app: &AppHandle, on: bool| {
+        let launch = app.autolaunch();
+        if on { launch.enable() } else { launch.disable() }
+    };
+    if autostart_changed && let Err(e) = set_autostart(app, settings.start_at_login) {
+        undo_shortcut(app);
+        return Err(e.to_string());
+    }
+
+    if let Err(e) = settings::save(&state.path, &settings) {
+        undo_shortcut(app);
+        if autostart_changed {
+            let _ = set_autostart(app, old.start_at_login);
+        }
+        return Err(e.to_string());
+    }
+
+    if shortcut_changed {
+        // The old one may never have registered (taken by another app at launch): nothing to undo then.
+        let _ = app.global_shortcut().unregister(old.shortcut.as_str());
+    }
+    app.state::<Supervisor>()
+        .set_idle_timeout(idle_timeout(settings.idle_minutes));
+    if let Some(items) = app.try_state::<TrayItems>() {
+        items.sync(&settings);
+    }
+    *state.settings() = settings;
+    Ok(())
+}
+
+/// The settings window starts recording a shortcut: release the live one so pressing it there does not
+/// start a capture.
+#[tauri::command]
+pub fn pause_shortcut(app: AppHandle, state: State<AppState>) {
+    let shortcut = state.settings().shortcut.clone();
+    let _ = app.global_shortcut().unregister(shortcut.as_str());
+}
+
+/// Put the live shortcut back if it is not registered. Idempotent: safe to call when nothing was paused.
+pub fn ensure_shortcut(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let shortcut = state.settings().shortcut.clone();
+    if !app.global_shortcut().is_registered(shortcut.as_str()) {
+        let _ = app.global_shortcut().register(shortcut.as_str());
+    }
+}
+
+/// The recorder lost focus.
+#[tauri::command]
+pub fn resume_shortcut(app: AppHandle) {
+    ensure_shortcut(&app);
+}
+
+#[derive(Serialize)]
+pub struct ModelStatus {
+    /// `None` for a model placed by hand in the models folder.
+    pub version: Option<String>,
+    pub bytes: u64,
+    pub path: String,
+}
+
+#[tauri::command]
+pub fn model_status() -> ModelStatus {
+    let root = models_root();
+    let dir = resolve_model_dir(&root);
+    let bytes = ModelFiles::from_dir(&dir)
+        .map(|m| {
+            [m.text, m.mmproj]
+                .iter()
+                .filter_map(|p| std::fs::metadata(p).ok())
+                .map(|m| m.len())
+                .sum()
+        })
+        .unwrap_or(0);
+    ModelStatus {
+        version: active_model(&root).map(|(v, _)| v),
+        bytes,
+        path: dir.display().to_string(),
+    }
+}
+
+/// The URL in `tauri.conf.json` (`plugins.distribution.modelManifestUrl`), when set.
+fn config_manifest_url(app: &AppHandle) -> String {
+    app.config()
+        .plugins
+        .0
+        .get("distribution")
+        .and_then(|d| d.get("modelManifestUrl"))
+        .and_then(|u| u.as_str())
+        .unwrap_or(ocr_core::models::DEFAULT_MANIFEST_URL)
+        .to_string()
+}
+
+#[tauri::command]
+pub fn start_download(app: AppHandle, state: State<AppState>, downloads: State<Arc<Downloads>>) -> Result<(), String> {
+    let url = manifest_url(
+        &state.settings(),
+        std::env::var("TSO_MODEL_MANIFEST_URL").ok(),
+        &config_manifest_url(&app),
+    );
+    let handle = app.clone();
+    let source = url.clone();
+    let started = downloads.start(models_root(), url, move |progress| {
+        if let Some(line) = download_message(&progress) {
+            applog::log(&line);
+        }
+        if progress.state == DownloadState::Done {
+            // The next capture must start the new model, not keep the old one loaded.
+            handle.state::<Supervisor>().stop();
+        }
+        let _ = handle.emit("download-progress", progress);
+    });
+    match &started {
+        Ok(()) => applog::log(&format!("download: started from {source}")),
+        Err(e) => applog::log(&format!("download: could not start: {e}")),
+    }
+    started
+}
+
+/// The log line for a download event; `None` for the many progress updates.
+fn download_message(p: &Progress) -> Option<String> {
+    let mb = |n: u64| n / 1_000_000;
+    match p.state {
+        DownloadState::Running | DownloadState::Verifying => None,
+        DownloadState::Paused => Some(format!(
+            "download: paused at {} of {} MB",
+            mb(p.downloaded),
+            mb(p.total)
+        )),
+        DownloadState::Done => Some(format!("download: done, {} MB verified and installed", mb(p.total))),
+        DownloadState::Error => Some(format!(
+            "download: failed at {} of {} MB: {}",
+            mb(p.downloaded),
+            mb(p.total),
+            p.message.as_deref().unwrap_or("unknown error")
+        )),
+    }
+}
+
+#[tauri::command]
+pub fn pause_download(downloads: State<Arc<Downloads>>) {
+    downloads.pause();
+}
+
+#[tauri::command]
+pub fn screen_recording_status() -> bool {
+    has_screen_recording()
+}
+
+/// Register the app in the Screen Recording list, then open that pane of System Settings.
+#[tauri::command]
+pub fn open_screen_recording_settings() -> Result<(), String> {
+    if !has_screen_recording() {
+        request_screen_recording();
+    }
+    std::process::Command::new("open")
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[derive(Serialize)]
+pub struct Licences {
+    pub llama: &'static str,
+    pub model: &'static str,
+}
+
+/// The licence texts shown in the about window.
+#[tauri::command]
+pub fn licences() -> Licences {
+    Licences {
+        llama: include_str!("../licenses/llama.cpp-MIT.txt"),
+        model: include_str!("../licenses/yigdzin-model-Apache-2.0.txt"),
+    }
+}
+
+/// Open the project page in the default browser. The URL is fixed here: the window passes none.
+#[tauri::command]
+pub fn open_repository() -> Result<(), String> {
+    std::process::Command::new("open")
+        .arg("https://github.com/jerefrer/tibetan-screen-ocr")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// The sounds the settings window offers, besides "None".
+#[tauri::command]
+pub fn list_sounds() -> Vec<Sound> {
+    feedback::list_sounds(&feedback::installed_roots(), &|key| t(key))
+}
+
+/// Import the sound file the settings window read. The body is the file's bytes; the `x-file-name` header
+/// its original name, `encodeURIComponent`-encoded. The new sound is returned so the window can select it.
+#[tauri::command]
+pub fn add_custom_sound(request: tauri::ipc::Request<'_>) -> Result<Sound, String> {
+    let Some(bytes) = body_bytes(request.body()) else {
+        return Err(t_with("sound.import_failed", &[("message", "expected the file bytes")]));
+    };
+    let bytes = bytes.as_ref();
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(custom_sounds::percent_decode)
+        .unwrap_or_default();
+    let result = custom_sounds::import(
+        feedback::custom_sounds_dir(),
+        &name,
+        bytes,
+        custom_sounds::afinfo_duration,
+    );
+    match result {
+        Ok(file) => {
+            applog::log(&format!("sounds: imported a custom sound ({} bytes)", bytes.len()));
+            Ok(feedback::custom_sound(&file))
+        }
+        Err(e) => {
+            applog::log(&format!("sounds: import refused: {e:?}"));
+            Err(import_message(&e))
+        }
+    }
+}
+
+/// The file's bytes from an IPC body. Tauri sends a `Uint8Array` raw over its custom protocol, and as a
+/// JSON array of numbers when it has to fall back to the webview's message channel.
+fn body_bytes(body: &tauri::ipc::InvokeBody) -> Option<std::borrow::Cow<'_, [u8]>> {
+    match body {
+        tauri::ipc::InvokeBody::Raw(bytes) => Some(std::borrow::Cow::Borrowed(bytes)),
+        tauri::ipc::InvokeBody::Json(serde_json::Value::Array(items)) => items
+            .iter()
+            .map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok()))
+            .collect::<Option<Vec<u8>>>()
+            .map(std::borrow::Cow::Owned),
+        tauri::ipc::InvokeBody::Json(_) => None,
+    }
+}
+
+/// What the settings window shows for a refused import.
+fn import_message(e: &ImportError) -> String {
+    match e {
+        ImportError::UnsupportedFormat => t("sound.import_format"),
+        ImportError::TooLarge => t("sound.import_too_large"),
+        ImportError::TooLong { seconds } => t_with("sound.import_too_long", &[("seconds", &format!("{seconds:.1}"))]),
+        ImportError::NotAudio => t("sound.import_not_audio"),
+        ImportError::Io(message) => t_with("sound.import_failed", &[("message", message)]),
+    }
+}
+
+/// Delete a custom sound. An event that used it falls back to its default sound; the settings in force
+/// afterwards are returned (and sent to every window).
+#[tauri::command]
+pub fn remove_custom_sound(app: AppHandle, state: State<AppState>, id: String) -> Result<Settings, String> {
+    custom_sounds::remove(feedback::custom_sounds_dir(), &id)?;
+    let next = state.settings().without_sound(&id);
+    if next != *state.settings() {
+        settings::save(&state.path, &next).map_err(|e| e.to_string())?;
+        *state.settings() = next.clone();
+        let _ = app.emit("settings-changed", &next);
+    }
+    applog::log("sounds: removed a custom sound");
+    Ok(next)
+}
+
+/// Play a sound from the settings window. An unknown id plays nothing.
+#[tauri::command]
+pub fn preview_sound(id: String) {
+    feedback::play(&id);
+}
+
+/// The UI strings (`ui/locales/en.json`).
+#[tauri::command]
+pub fn locale() -> serde_json::Value {
+    crate::locale::all()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_treat_equivalent_accelerators_as_the_same_shortcut() {
+        assert!(same_shortcut("CommandOrControl+Alt+Shift+T", "Command+Alt+Shift+T"));
+        assert!(same_shortcut("Shift+Alt+Command+T", "command+alt+shift+t"));
+        assert!(!same_shortcut("Command+Alt+T", "Command+Alt+Shift+T"));
+        assert!(!same_shortcut("Command+Alt+T", "Command+Alt+Y"));
+        assert!(same_shortcut("not a shortcut", "not a shortcut"));
+    }
+
+    fn progress(state: DownloadState, message: Option<&str>) -> Progress {
+        Progress {
+            downloaded: 512_000_000,
+            total: 1_104_000_000,
+            state,
+            message: message.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn should_log_only_terminal_download_events_when_progress_arrives() {
+        assert_eq!(download_message(&progress(DownloadState::Running, None)), None);
+        assert_eq!(download_message(&progress(DownloadState::Verifying, None)), None);
+        assert_eq!(
+            download_message(&progress(DownloadState::Paused, None)).as_deref(),
+            Some("download: paused at 512 of 1104 MB")
+        );
+        assert_eq!(
+            download_message(&progress(DownloadState::Done, None)).as_deref(),
+            Some("download: done, 1104 MB verified and installed")
+        );
+        assert_eq!(
+            download_message(&progress(DownloadState::Error, Some("stalled"))).as_deref(),
+            Some("download: failed at 512 of 1104 MB: stalled")
+        );
+    }
+
+    #[test]
+    fn should_read_the_file_bytes_from_either_ipc_transport() {
+        use tauri::ipc::InvokeBody;
+        let raw = InvokeBody::Raw(vec![1, 2, 255]);
+        assert_eq!(body_bytes(&raw).as_deref(), Some(&[1u8, 2, 255][..]));
+        let json = InvokeBody::Json(serde_json::json!([1, 2, 255]));
+        assert_eq!(body_bytes(&json).as_deref(), Some(&[1u8, 2, 255][..]));
+        for bad in [
+            serde_json::json!([1, 256]),
+            serde_json::json!([-1]),
+            serde_json::json!({"0": 1}),
+        ] {
+            assert_eq!(body_bytes(&InvokeBody::Json(bad.clone())), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn should_reject_unknown_idle_value_when_saving() {
+        let mut s = Settings {
+            idle_minutes: Some(7),
+            ..Settings::default()
+        };
+        assert!(validate(&s).is_err());
+        s.idle_minutes = Some(0);
+        assert!(validate(&s).is_err());
+        for choice in IDLE_CHOICES {
+            s.idle_minutes = choice;
+            assert!(validate(&s).is_ok(), "{choice:?}");
+        }
+    }
+}

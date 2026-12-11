@@ -10,8 +10,9 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
 use crate::engine::{Engine, EngineConfig, ModelFiles, kill_live_servers, locate_server};
-use crate::preprocess::{PrepInfo, encode_png, prepare};
-use crate::text::{OutputOptions, clean_output, format_output};
+use crate::models::{models_root, resolve_model_dir};
+use crate::preprocess::{PrepInfo, encode_png, prepare_bands};
+use crate::text::{OutputOptions, clean_strips, format_output};
 
 const APP_DIR: &str = "tibetan-screen-ocr";
 
@@ -59,6 +60,9 @@ enum Format {
     Json,
 }
 
+/// One PNG per encoder strip, and the first strip's preprocessing report.
+type Prepared = (Vec<Vec<u8>>, PrepInfo);
+
 #[derive(Serialize)]
 struct FileResult {
     path: String,
@@ -96,7 +100,8 @@ fn app_dir(base: Option<PathBuf>) -> PathBuf {
     base.unwrap_or_else(std::env::temp_dir).join(APP_DIR)
 }
 
-fn log_path() -> PathBuf {
+/// Where the engine's log goes (shared by the CLI and the tray app).
+pub fn log_path() -> PathBuf {
     app_dir(dirs::cache_dir()).join("llama-server.log")
 }
 
@@ -110,7 +115,7 @@ fn model_files(args: &OcrArgs) -> Result<ModelFiles, String> {
     let dir = args
         .model_dir
         .clone()
-        .unwrap_or_else(|| app_dir(dirs::data_dir()).join("models"));
+        .unwrap_or_else(|| resolve_model_dir(&models_root()));
     ModelFiles::from_dir(&dir).map_err(|e| e.to_string())
 }
 
@@ -137,13 +142,14 @@ fn ocr(args: OcrArgs) -> ExitCode {
         join_lines: args.join_lines,
     };
     // Decode and preprocess everything first: the engine starts only if there is something to read.
-    let prepared: Vec<Result<(Vec<u8>, PrepInfo), String>> = args
+    let prepared: Vec<Result<Prepared, String>> = args
         .images
         .iter()
         .map(|p| {
             let img = image::open(p).map_err(|e| e.to_string())?;
-            let (out, info) = prepare(&img);
-            Ok((encode_png(&out), info))
+            let bands = prepare_bands(&img);
+            let info = bands[0].1.clone();
+            Ok((bands.iter().map(|(out, _)| encode_png(out)).collect(), info))
         })
         .collect();
 
@@ -177,11 +183,12 @@ fn ocr(args: OcrArgs) -> ExitCode {
         };
         match prep {
             Err(e) => result.error = Some(e),
-            Ok((png, info)) => {
+            Ok((pngs, info)) => {
                 result.prep = Some(info);
                 let engine = engine.as_mut().expect("engine started when an image decoded");
-                match engine.ocr_png(&png) {
-                    Ok(raw) => result.text = clean_output(&raw).map(|t| format_output(&t, opts)),
+                let read: Result<Vec<String>, _> = pngs.iter().map(|png| engine.ocr_png(png)).collect();
+                match read {
+                    Ok(raws) => result.text = clean_strips(&raws).map(|t| format_output(&t, opts)),
                     Err(e) => result.error = Some(format!("{e} (server log: {})", log_path().display())),
                 }
             }

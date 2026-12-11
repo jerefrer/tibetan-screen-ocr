@@ -1,0 +1,44 @@
+diff --git a/tools/server/main.cpp b/tools/server/main.cpp
+index 7f17c56..26204fe 100644
+--- a/tools/server/main.cpp
++++ b/tools/server/main.cpp
+@@ -1,5 +1,39 @@
++#if !defined(_WIN32)
++#include <chrono>
++#include <cstdlib>
++#include <thread>
++#include <unistd.h>
++#endif
++
+ int llama_server(int argc, char ** argv);
+ 
++#if !defined(_WIN32)
++// Exit when the process that started us goes away. macOS has no PR_SET_PDEATHSIG,
++// so poll: once the parent dies, getppid() returns the pid of its new parent.
++static void watch_parent() {
++    const char * env = std::getenv("TSO_PARENT_PID");
++    if (env == nullptr || *env == '\0') {
++        return;
++    }
++    char * end = nullptr;
++    const long parent = std::strtol(env, &end, 10);
++    if (end == env || *end != '\0' || parent <= 0) {
++        return;
++    }
++    std::thread([parent]() {
++        for (;;) {
++            if (static_cast<long>(getppid()) != parent) {
++                _exit(0);
++            }
++            std::this_thread::sleep_for(std::chrono::seconds(1));
++        }
++    }).detach();
++}
++#endif
++
+ int main(int argc, char ** argv) {
++#if !defined(_WIN32)
++    watch_parent();
++#endif
+     return llama_server(argc, argv);
+ }

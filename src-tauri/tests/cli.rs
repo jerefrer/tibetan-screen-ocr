@@ -31,6 +31,17 @@ const PROSE: &str = "spike/testset2/jomolhari__prose1.png";
 const MANTRA: &str = "spike/testset2/jomolhari__mantra3.png";
 
 #[test]
+fn should_run_ocr_subcommand_without_starting_gui() {
+    // Finder adds `-psn_*` to the arguments of a launched app; the CLI must not see it.
+    for args in [&["ocr", "--help"][..], &["-psn_0_12345", "ocr", "--help"][..]] {
+        let o = run(args, &[]);
+        let out = String::from_utf8_lossy(&o.stdout);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", stderr(&o));
+        assert!(out.contains("Read the Tibetan text in image files"), "{args:?}: {out}");
+    }
+}
+
+#[test]
 fn should_reject_model_without_mmproj() {
     let o = run(&["ocr", "--model", "a.gguf", "x.png"], &[]);
     assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
@@ -175,4 +186,44 @@ fn should_stop_server_when_cli_is_terminated() {
         stopped,
         "server {server_pid} still running after the CLI was terminated"
     );
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore]
+fn should_exit_server_when_parent_is_killed() {
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_tibetan-screen-ocr"))
+        .current_dir(root())
+        .args(["ocr", "--model", MODEL, "--mmproj", MMPROJ, PROSE])
+        .env_remove("TSO_MODEL_DIR")
+        .env_remove("TSO_LLAMA_SERVER")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let cli_pid = cli.id().to_string();
+    let mut server_pid = String::new();
+    let found = wait_for(std::time::Duration::from_secs(30), || {
+        let out = Command::new("pgrep")
+            .args(["-P", &cli_pid, "llama-server"])
+            .output()
+            .unwrap();
+        server_pid = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .next()
+            .unwrap_or("")
+            .to_owned();
+        !server_pid.is_empty()
+    });
+    assert!(found, "no llama-server child of CLI {cli_pid}");
+
+    // SIGKILL gives the CLI no chance to clean up: only the server's own watch can end it.
+    cli.kill().unwrap();
+    cli.wait().unwrap();
+
+    let stopped = wait_for(std::time::Duration::from_secs(5), || !process_alive(&server_pid));
+    if !stopped {
+        let _ = Command::new("kill").args(["-9", &server_pid]).status();
+    }
+    assert!(stopped, "server {server_pid} survived the death of its parent");
 }

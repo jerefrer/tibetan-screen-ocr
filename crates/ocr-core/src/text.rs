@@ -16,6 +16,14 @@ pub fn clean_output(raw: &str) -> Option<String> {
     Some(text.to_owned())
 }
 
+/// The answers for all strips of one page: each cleaned on its own (a strip without text must not leave
+/// "empty page" in the middle), those without text dropped, the rest joined by newlines.
+/// `None` when no strip has text.
+pub fn clean_strips<S: AsRef<str>>(raws: &[S]) -> Option<String> {
+    let kept: Vec<String> = raws.iter().filter_map(|r| clean_output(r.as_ref())).collect();
+    if kept.is_empty() { None } else { Some(kept.join("\n")) }
+}
+
 /// What the model answers when it sees no text.
 const NO_TEXT_ANSWER: &str = "empty page";
 
@@ -57,6 +65,13 @@ pub fn format_output(text: &str, opts: OutputOptions) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn should_drop_strips_without_text_when_cleaning_several_strips() {
+        assert_eq!(clean_strips(&["ཀ", "empty page", " ཁ \n"]).as_deref(), Some("ཀ\nཁ"));
+        assert_eq!(clean_strips(&["empty page", "hello"]), None);
+        assert_eq!(clean_strips(&["བཀྲ་ཤིས།"]), clean_output("བཀྲ་ཤིས།"));
+    }
 
     #[test]
     fn should_return_none_when_model_answers_empty_page() {
