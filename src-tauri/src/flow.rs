@@ -1,7 +1,7 @@
 //! The capture-to-clipboard flow, free of Tauri types so it can be tested with fakes.
 
 use ocr_core::preprocess::{encode_png, prepare_bands};
-use ocr_core::text::{OutputOptions, clean_output, format_output};
+use ocr_core::text::{OutputOptions, clean_strips, format_output};
 
 #[derive(Debug, PartialEq)]
 pub enum CaptureOutcome {
@@ -37,7 +37,7 @@ pub fn run_capture(fx: Effects, opts: OutputOptions) -> CaptureOutcome {
             Err(message) => return failed(message),
         }
     }
-    let Some(text) = clean_output(&raws.join("\n")) else {
+    let Some(text) = clean_strips(&raws) else {
         return CaptureOutcome::NoText;
     };
     let text = format_output(&text, opts);
@@ -148,6 +148,25 @@ mod tests {
         );
         assert_eq!(out, CaptureOutcome::NoText);
         assert!(writes.is_empty());
+    }
+
+    #[test]
+    fn should_leave_no_empty_page_line_when_one_strip_has_no_text() {
+        let png = tall_page();
+        let mut n = 0;
+        let (out, writes) = run(
+            Ok(Some(png)),
+            |_| {
+                n += 1;
+                Ok(if n == 2 { "empty page".into() } else { TIBETAN.into() })
+            },
+            true,
+            OutputOptions::default(),
+        );
+        assert!(matches!(out, CaptureOutcome::Copied { .. }), "{out:?}");
+        assert_eq!(writes.len(), 1);
+        assert!(!writes[0].contains("empty page"), "{:?}", writes[0]);
+        assert!(writes[0].contains(TIBETAN));
     }
 
     #[test]

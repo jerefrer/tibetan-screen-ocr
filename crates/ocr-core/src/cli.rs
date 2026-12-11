@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::engine::{Engine, EngineConfig, ModelFiles, kill_live_servers, locate_server};
 use crate::models::{models_root, resolve_model_dir};
 use crate::preprocess::{PrepInfo, encode_png, prepare_bands};
-use crate::text::{OutputOptions, clean_output, format_output};
+use crate::text::{OutputOptions, clean_strips, format_output};
 
 const APP_DIR: &str = "tibetan-screen-ocr";
 
@@ -188,7 +188,7 @@ fn ocr(args: OcrArgs) -> ExitCode {
                 let engine = engine.as_mut().expect("engine started when an image decoded");
                 let read: Result<Vec<String>, _> = pngs.iter().map(|png| engine.ocr_png(png)).collect();
                 match read {
-                    Ok(raws) => result.text = clean_output(&raws.join("\n")).map(|t| format_output(&t, opts)),
+                    Ok(raws) => result.text = clean_strips(&raws).map(|t| format_output(&t, opts)),
                     Err(e) => result.error = Some(format!("{e} (server log: {})", log_path().display())),
                 }
             }
