@@ -1,8 +1,9 @@
 # Tibetan Screen OCR
 
-Select a region of the screen, get the Tibetan text in it, offline. This repository is the beta: today it
-ships the OCR engine and a command line that reads image files; the tray app follows (see
-`docs/superpowers/specs/2026-12-11-screen-ocr-tool-design.md`).
+Select a region of the screen, get the Tibetan text in it, offline. A macOS menu bar app (Apple Silicon,
+macOS 12 or later): press the shortcut, drag over Tibetan text, and the recognised text is on the
+clipboard. It also has a command line that reads image files. Design:
+`docs/superpowers/specs/2026-12-11-screen-ocr-tool-design.md`.
 
 It is an unofficial tool. It runs the [Yigdzin OCR model by BDRC](https://huggingface.co/BDRC/tibetan-ocr)
 (Apache-2.0), converted to GGUF, in [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with a small
