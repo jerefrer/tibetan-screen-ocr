@@ -20,6 +20,17 @@ cargo build --release              # -> target/release/tibetan-screen-ocr
 The model files are not in git. Until the model repository is published, convert them as described in
 `spike/README.md` (text model Q4_K_M + vision encoder f16).
 
+## Model manifest and first-run download
+
+The app downloads the model from a `manifest.json` next to the files (SHA-256 per file, resumable, switched
+atomically). Build one with `scripts/make-manifest.py <dir> <version> > manifest.json`. To test the first run
+locally, serve a folder holding the GGUF files and the manifest and point the app at it:
+
+```sh
+python3 -m http.server 8000                                  # in that folder
+TSO_MODEL_MANIFEST_URL=http://127.0.0.1:8000/manifest.json   # when launching the app
+```
+
 ## Command line
 
 ```sh
@@ -32,7 +43,8 @@ tibetan-screen-ocr ocr [--wylie] [--join-lines] [--format text|json] \
 - `--wylie`: Extended Wylie instead of Tibetan Unicode. `--join-lines`: one line per image.
 - `--format json`: one JSON report with each file's text, error, timing and preprocessing (used by the bench).
 - The model folder must hold exactly one text model and one `*mmproj*` vision encoder `.gguf` file.
-  Default: the platform data folder (`~/Library/Application Support/tibetan-screen-ocr/models` on macOS).
+  Default: the platform data folder (`~/Library/Application Support/tibetan-screen-ocr/models` on macOS);
+  if the app downloaded a model there (`active.json` names its version folder), that version is used.
 - The OCR server starts for the run and stops at the end. It listens on 127.0.0.1 only, with a random API
   key. Its log is in the platform cache folder (`~/Library/Caches/tibetan-screen-ocr/llama-server.log`).
 

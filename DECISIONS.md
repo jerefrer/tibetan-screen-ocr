@@ -121,3 +121,12 @@
 **Why:** The model reads best at about 40 px lines; cutting only in blank gaps keeps every line whole.
 **Trade-offs:** One request per strip (slower for dense pages); no context across strips; a page with no gap wide enough falls back to the capped scale.
 **Revisit if:** Dense pages show errors at strip boundaries, or the encoder limit changes.
+
+---
+
+## 2026-12-11 — Model download: ureq with rustls, hand-written resume, sweep of old versions
+**Chosen:** `models.rs` downloads with `ureq` (feature `rustls`, proxy from the environment, 30 s connect timeout, no global timeout), resumes `.part` files with a `Range` request while hashing incrementally, and restarts from zero when the server answers 200. A version is moved from `.staging-<version>` to `<version>` only after every file verified; `activate` writes `active.json` through a temp file and rename, then deletes every other folder holding a `manifest.json`.
+**Alternatives:** `reqwest` (second HTTP stack next to the engine's `ureq`); downloading to the final folder and verifying afterwards (a failed update could break the working model).
+**Why:** `ureq` is already a dependency; HTTPS needs a TLS backend, which the loopback-only engine agent did not. The staging folder and the rename keep the previous model usable until the new one is complete and verified.
+**Trade-offs:** `Cargo.lock` pins `ureq` 3.5.0 (3.6.0 requires a rustls release missing from the local registry index); the hash of a `.part` is recomputed on resume; the sweep also deletes managed versions that are not the active one.
+**Revisit if:** The registry index serves `rustls` 0.23.48 (then `cargo update -p ureq` can go back to 3.6), or models grow large enough that re-hashing on resume is slow.

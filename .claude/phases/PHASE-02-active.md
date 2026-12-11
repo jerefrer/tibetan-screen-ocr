@@ -16,7 +16,7 @@ CI into GitHub Releases and updated automatically.
 - [ ] Clipboard only written on success; notifications for success, no text, and errors
 - [ ] `--capture` forwarded to the running instance
 - [ ] Settings and first-run windows (minimal TS UI, strings in locale files)
-- [ ] Model manager: manifest with SHA-256, resumable download, atomic switch
+- [x] Model manager: manifest with SHA-256, resumable download, atomic switch
 - [ ] One config file for app id, name, model manifest URL, update URL, signing (G8)
 - [x] Portable `llama-server` build for aarch64-apple-darwin (no `-mcpu=native`)
 - [ ] CI release workflow for aarch64-apple-darwin: patched server, Tauri bundle, Developer ID signing and notarisation (secrets added by Jérémy)
