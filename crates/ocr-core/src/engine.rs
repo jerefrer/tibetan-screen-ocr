@@ -1,0 +1,515 @@
+//! The OCR engine: a patched `llama-server` started on demand, bound to 127.0.0.1 with a per-launch
+//! API key, and the client that sends it one image at a time.
+
+use std::ffi::OsString;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use serde_json::{Value, json};
+use ureq::Agent;
+
+/// Context size validated by the spike; also the DRY penalty window.
+pub const CONTEXT_SIZE: u32 = 8192;
+const PROMPT_TEXT: &str = "Extract all Tibetan text. Preserve line breaks.";
+const FALLBACK_MEDIA_MARKER: &str = "<__media__>";
+const LOG_TAIL_LINES: usize = 20;
+
+#[derive(Debug, thiserror::Error)]
+pub enum EngineError {
+    #[error("OCR server not found; run scripts/build-llama-server.sh or set TSO_LLAMA_SERVER (tried: {})", list_paths(.0))]
+    ServerNotFound(Vec<PathBuf>),
+    #[error("{0}")]
+    Model(String),
+    #[error("could not start the OCR server: {0}")]
+    Spawn(std::io::Error),
+    #[error("the OCR server exited ({status}); last log lines:\n{log_tail}")]
+    ExitedEarly { status: String, log_tail: String },
+    #[error("the OCR server did not become ready in time; last log lines:\n{log_tail}")]
+    HealthTimeout { log_tail: String },
+    #[error("OCR request failed: {0}")]
+    Http(String),
+    #[error("unexpected answer from the OCR server: {0}")]
+    BadResponse(String),
+}
+
+fn list_paths(paths: &[PathBuf]) -> String {
+    paths
+        .iter()
+        .map(|p| p.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The two GGUF files the engine needs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelFiles {
+    pub text: PathBuf,
+    pub mmproj: PathBuf,
+}
+
+impl ModelFiles {
+    /// Find the text model and the vision encoder (`*mmproj*`) among the `.gguf` files of `dir`.
+    pub fn from_dir(dir: &Path) -> Result<ModelFiles, EngineError> {
+        let entries = std::fs::read_dir(dir)
+            .map_err(|e| EngineError::Model(format!("cannot read the model folder {}: {e}", dir.display())))?;
+        let mut ggufs: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("gguf")))
+            .collect();
+        ggufs.sort();
+        let is_mmproj = |p: &PathBuf| p.file_name().is_some_and(|n| n.to_string_lossy().contains("mmproj"));
+        let (mmprojs, texts): (Vec<PathBuf>, Vec<PathBuf>) = ggufs.into_iter().partition(is_mmproj);
+        let names = |v: &[PathBuf]| {
+            v.iter()
+                .filter_map(|p| p.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        match (texts.as_slice(), mmprojs.as_slice()) {
+            ([text], [mmproj]) => Ok(ModelFiles {
+                text: text.clone(),
+                mmproj: mmproj.clone(),
+            }),
+            _ => Err(EngineError::Model(format!(
+                "the model folder {} must hold exactly one text model and one *mmproj* .gguf file \
+                 (found text models: {:?}, vision encoders: {:?})",
+                dir.display(),
+                names(&texts),
+                names(&mmprojs)
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct EngineConfig {
+    pub server: PathBuf,
+    pub model: ModelFiles,
+    pub gpu_layers: u32,
+    pub log_path: PathBuf,
+    pub health_timeout: Duration,
+    pub request_timeout: Duration,
+}
+
+impl EngineConfig {
+    pub fn new(server: PathBuf, model: ModelFiles, log_path: PathBuf) -> EngineConfig {
+        EngineConfig {
+            server,
+            model,
+            gpu_layers: default_gpu_layers(),
+            log_path,
+            health_timeout: Duration::from_secs(60),
+            request_timeout: Duration::from_secs(120),
+        }
+    }
+}
+
+/// `TSO_GPU_LAYERS` if set, else all layers on Apple Silicon (Metal) and none elsewhere.
+pub fn default_gpu_layers() -> u32 {
+    if let Some(n) = std::env::var("TSO_GPU_LAYERS").ok().and_then(|v| v.trim().parse().ok()) {
+        return n;
+    }
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        99
+    } else {
+        0
+    }
+}
+
+/// First candidate that is a file.
+pub fn locate_server_in(candidates: &[PathBuf]) -> Result<PathBuf, EngineError> {
+    candidates
+        .iter()
+        .find(|p| p.is_file())
+        .cloned()
+        .ok_or_else(|| EngineError::ServerNotFound(candidates.to_vec()))
+}
+
+/// Where the server may be, in order of preference.
+pub fn server_candidates() -> Vec<PathBuf> {
+    let exe = std::env::consts::EXE_SUFFIX;
+    let mut candidates = Vec::new();
+    if let Some(p) = std::env::var_os("TSO_LLAMA_SERVER") {
+        candidates.push(PathBuf::from(p));
+    }
+    // Tauri bundles put sidecars next to the app executable, without the triple suffix.
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+    {
+        candidates.push(dir.join(format!("llama-server{exe}")));
+    }
+    if cfg!(debug_assertions) {
+        let triple = env!("TSO_TARGET_TRIPLE");
+        candidates.push(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../src-tauri/binaries/llama-server-{triple}{exe}")),
+        );
+    }
+    candidates
+}
+
+pub fn locate_server() -> Result<PathBuf, EngineError> {
+    locate_server_in(&server_candidates())
+}
+
+/// Command-line arguments for `llama-server`.
+pub fn server_args(cfg: &EngineConfig, port: u16, api_key: &str) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec![
+        "-m".into(),
+        cfg.model.text.clone().into(),
+        "--mmproj".into(),
+        cfg.model.mmproj.clone().into(),
+        "--host".into(),
+        "127.0.0.1".into(),
+        "--port".into(),
+        port.to_string().into(),
+        "--api-key".into(),
+        api_key.into(),
+        "-np".into(),
+        "1".into(),
+        "-c".into(),
+        CONTEXT_SIZE.to_string().into(),
+        "-ngl".into(),
+        cfg.gpu_layers.to_string().into(),
+        "--no-warmup".into(),
+    ];
+    if cfg.gpu_layers == 0 {
+        args.push("--no-mmproj-offload".into());
+    }
+    args
+}
+
+/// Request body for `/completion`, with the decoding settings the spike validated.
+pub fn completion_body(media_marker: &str, png: &[u8]) -> Value {
+    json!({
+        "prompt": {
+            "prompt_string": format!("<|begin_of_sentence|>User: {media_marker}{PROMPT_TEXT}\nAssistant:\n"),
+            "multimodal_data": [base64::engine::general_purpose::STANDARD.encode(png)],
+        },
+        "temperature": 0.0,
+        "n_predict": 2048,
+        "cache_prompt": false,
+        "dry_multiplier": 0.8,
+        "dry_base": 1.75,
+        "dry_allowed_length": 12,
+        "dry_penalty_last_n": CONTEXT_SIZE,
+        "dry_sequence_breakers": ["\u{0001}"],
+    })
+}
+
+/// A running engine. Dropping it stops the server.
+pub struct Engine {
+    child: Child,
+    port: u16,
+    api_key: String,
+    media_marker: String,
+    agent: Agent,
+}
+
+fn free_loopback_port() -> std::io::Result<u16> {
+    Ok(TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port())
+}
+
+fn random_key() -> String {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("the OS random source is available");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn log_tail(path: &Path) -> String {
+    let Ok(file) = File::open(path) else {
+        return format!("(no log at {})", path.display());
+    };
+    let lines: Vec<String> = BufReader::new(file).lines().map_while(Result::ok).collect();
+    let tail = lines[lines.len().saturating_sub(LOG_TAIL_LINES)..].join("\n");
+    format!("{tail}\n(full log: {})", path.display())
+}
+
+fn agent(timeout: Duration) -> Agent {
+    Agent::config_builder()
+        .proxy(None) // loopback only: never route through an HTTP proxy from the environment
+        .http_status_as_error(false)
+        .timeout_global(Some(timeout))
+        .build()
+        .into()
+}
+
+impl Engine {
+    pub fn start(cfg: EngineConfig) -> Result<Engine, EngineError> {
+        if let Some(dir) = cfg.log_path.parent() {
+            std::fs::create_dir_all(dir).map_err(EngineError::Spawn)?;
+        }
+        let log = File::create(&cfg.log_path).map_err(EngineError::Spawn)?;
+        let port = free_loopback_port().map_err(EngineError::Spawn)?;
+        let api_key = random_key();
+        let child = Command::new(&cfg.server)
+            .args(server_args(&cfg, port, &api_key))
+            .env("MTMD_SEQUENTIAL_IMAGE_POS", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(log)
+            .spawn()
+            .map_err(EngineError::Spawn)?;
+        let mut engine = Engine {
+            child,
+            port,
+            api_key,
+            media_marker: FALLBACK_MEDIA_MARKER.to_owned(),
+            agent: agent(cfg.request_timeout),
+        };
+        engine.wait_until_ready(&cfg)?;
+        engine.media_marker = engine.read_media_marker()?;
+        Ok(engine)
+    }
+
+    fn wait_until_ready(&mut self, cfg: &EngineConfig) -> Result<(), EngineError> {
+        let probe = agent(Duration::from_secs(2));
+        let deadline = Instant::now() + cfg.health_timeout;
+        loop {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                return Err(EngineError::ExitedEarly {
+                    status: status.to_string(),
+                    log_tail: log_tail(&cfg.log_path),
+                });
+            }
+            if let Ok(resp) = probe.get(format!("{}/health", self.base_url())).call()
+                && resp.status() == 200
+            {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(EngineError::HealthTimeout {
+                    log_tail: log_tail(&cfg.log_path),
+                });
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    fn read_media_marker(&self) -> Result<String, EngineError> {
+        let mut resp = self
+            .agent
+            .get(format!("{}/props", self.base_url()))
+            .header("Authorization", format!("Bearer {}", self.api_key))
+            .call()
+            .map_err(|e| EngineError::Http(e.to_string()))?;
+        if resp.status() != 200 {
+            return Err(EngineError::Http(format!("/props answered {}", resp.status())));
+        }
+        let props: Value = resp
+            .body_mut()
+            .read_json()
+            .map_err(|e| EngineError::BadResponse(e.to_string()))?;
+        Ok(props["media_marker"]
+            .as_str()
+            .unwrap_or(FALLBACK_MEDIA_MARKER)
+            .to_owned())
+    }
+
+    /// OCR one PNG; returns the model's raw answer.
+    pub fn ocr_png(&mut self, png: &[u8]) -> Result<String, EngineError> {
+        if let Ok(Some(status)) = self.child.try_wait() {
+            return Err(EngineError::Http(format!(
+                "the OCR server is no longer running ({status})"
+            )));
+        }
+        let mut resp = self
+            .agent
+            .post(format!("{}/completion", self.base_url()))
+            .header("Authorization", format!("Bearer {}", self.api_key))
+            .send_json(completion_body(&self.media_marker, png))
+            .map_err(|e| EngineError::Http(e.to_string()))?;
+        let status = resp.status();
+        let body = resp
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| EngineError::Http(e.to_string()))?;
+        if status != 200 {
+            return Err(EngineError::Http(format!("server answered {status}: {body}")));
+        }
+        let value: Value = serde_json::from_str(&body).map_err(|e| EngineError::BadResponse(e.to_string()))?;
+        value["content"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| EngineError::BadResponse(format!("no `content` in {body}")))
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    pub fn base_url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    pub fn stop(self) {}
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(gpu_layers: u32) -> EngineConfig {
+        EngineConfig {
+            server: PathBuf::from("/bin/llama-server"),
+            model: ModelFiles {
+                text: PathBuf::from("/m/text.gguf"),
+                mmproj: PathBuf::from("/m/mmproj.gguf"),
+            },
+            gpu_layers,
+            log_path: PathBuf::from("/tmp/log"),
+            health_timeout: Duration::from_secs(1),
+            request_timeout: Duration::from_secs(1),
+        }
+    }
+
+    /// The value following `flag` in `args`.
+    fn value_of<'a>(args: &'a [OsString], flag: &str) -> Option<&'a OsString> {
+        args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1))
+    }
+
+    #[test]
+    fn should_bind_server_to_loopback_only() {
+        let args = server_args(&cfg(99), 8091, "key");
+        assert_eq!(value_of(&args, "--host").unwrap(), "127.0.0.1");
+        assert!(!args.iter().any(|a| a == "0.0.0.0"));
+    }
+
+    #[test]
+    fn should_pass_api_key_port_and_single_slot() {
+        let args = server_args(&cfg(99), 8091, "secret");
+        assert_eq!(value_of(&args, "--api-key").unwrap(), "secret");
+        assert_eq!(value_of(&args, "--port").unwrap(), "8091");
+        assert_eq!(value_of(&args, "-np").unwrap(), "1");
+        assert_eq!(value_of(&args, "-c").unwrap(), "8192");
+        assert!(args.iter().any(|a| a == "--no-warmup"));
+    }
+
+    #[test]
+    fn should_disable_mmproj_offload_only_without_gpu() {
+        let cpu = server_args(&cfg(0), 1, "k");
+        assert!(cpu.iter().any(|a| a == "--no-mmproj-offload"));
+        assert_eq!(value_of(&cpu, "-ngl").unwrap(), "0");
+        let gpu = server_args(&cfg(99), 1, "k");
+        assert!(!gpu.iter().any(|a| a == "--no-mmproj-offload"));
+        assert_eq!(value_of(&gpu, "-ngl").unwrap(), "99");
+    }
+
+    #[test]
+    fn should_keep_paths_with_spaces_as_single_arguments() {
+        let mut c = cfg(99);
+        c.model.text = PathBuf::from("/tmp/Application Support/ས་བོན/m.gguf");
+        c.model.mmproj = PathBuf::from("/tmp/Application Support/ས་བོན/mmproj.gguf");
+        let args = server_args(&c, 1, "k");
+        assert_eq!(value_of(&args, "-m").unwrap(), "/tmp/Application Support/ས་བོན/m.gguf");
+        assert_eq!(
+            value_of(&args, "--mmproj").unwrap(),
+            "/tmp/Application Support/ས་བོན/mmproj.gguf"
+        );
+    }
+
+    #[test]
+    fn should_build_prompt_with_media_marker() {
+        let body = completion_body("<__abc__>", b"x");
+        assert_eq!(
+            body["prompt"]["prompt_string"],
+            "<|begin_of_sentence|>User: <__abc__>Extract all Tibetan text. Preserve line breaks.\nAssistant:\n"
+        );
+    }
+
+    #[test]
+    fn should_send_png_as_base64() {
+        assert_eq!(completion_body("m", b"x")["prompt"]["multimodal_data"][0], "eA==");
+    }
+
+    #[test]
+    fn should_use_spike_decoding_settings() {
+        let b = completion_body("m", b"x");
+        assert_eq!(b["temperature"], 0.0);
+        assert_eq!(b["n_predict"], 2048);
+        assert_eq!(b["cache_prompt"], false);
+        assert_eq!(b["dry_multiplier"], 0.8);
+        assert_eq!(b["dry_base"], 1.75);
+        assert_eq!(b["dry_allowed_length"], 12);
+        assert_eq!(b["dry_penalty_last_n"], 8192);
+        assert_eq!(b["dry_sequence_breakers"], json!(["\u{0001}"]));
+    }
+
+    fn touch(dir: &Path, name: &str) -> PathBuf {
+        let p = dir.join(name);
+        std::fs::write(&p, b"").unwrap();
+        p
+    }
+
+    #[test]
+    fn should_find_text_and_mmproj_in_model_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = touch(dir.path(), "a-Q4_K_M.gguf");
+        let mmproj = touch(dir.path(), "a-mmproj-f16.gguf");
+        touch(dir.path(), "NOTICE");
+        assert_eq!(ModelFiles::from_dir(dir.path()).unwrap(), ModelFiles { text, mmproj });
+    }
+
+    #[test]
+    fn should_refuse_model_dir_with_two_text_models() {
+        let dir = tempfile::tempdir().unwrap();
+        touch(dir.path(), "a-Q4_K_M.gguf");
+        touch(dir.path(), "a-Q8_0.gguf");
+        touch(dir.path(), "a-mmproj-f16.gguf");
+        let Err(EngineError::Model(msg)) = ModelFiles::from_dir(dir.path()) else {
+            panic!("expected a model error")
+        };
+        assert!(msg.contains("a-Q4_K_M.gguf") && msg.contains("a-Q8_0.gguf"), "{msg}");
+    }
+
+    #[test]
+    fn should_refuse_model_dir_without_mmproj() {
+        let dir = tempfile::tempdir().unwrap();
+        touch(dir.path(), "a-Q4_K_M.gguf");
+        assert!(matches!(ModelFiles::from_dir(dir.path()), Err(EngineError::Model(_))));
+    }
+
+    #[test]
+    fn should_refuse_missing_model_dir() {
+        assert!(matches!(
+            ModelFiles::from_dir(Path::new("/nonexistent/models")),
+            Err(EngineError::Model(_))
+        ));
+    }
+
+    #[test]
+    fn should_list_tried_paths_when_server_missing() {
+        let (a, b) = (PathBuf::from("/nonexistent/a"), PathBuf::from("/nonexistent/b"));
+        let Err(EngineError::ServerNotFound(tried)) = locate_server_in(&[a.clone(), b.clone()]) else {
+            panic!("expected ServerNotFound")
+        };
+        assert_eq!(tried, vec![a, b]);
+    }
+
+    #[test]
+    fn should_pick_first_existing_server_candidate() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = touch(dir.path(), "b");
+        let candidates = [dir.path().join("a"), b.clone(), dir.path().join("c")];
+        assert_eq!(locate_server_in(&candidates).unwrap(), b);
+    }
+
+    #[test]
+    fn should_skip_directories_when_locating_server() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(locate_server_in(&[dir.path().to_path_buf()]).is_err());
+    }
+}
