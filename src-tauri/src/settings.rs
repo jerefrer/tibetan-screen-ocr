@@ -42,8 +42,8 @@ impl Default for Settings {
             check_updates: true,
             model_manifest_url: None,
             feedback: Feedback::default(),
-            success_sound: Some("screenshot".into()),
-            failure_sound: Some("system:Basso".into()),
+            success_sound: Some(crate::feedback::POP.into()),
+            failure_sound: Some(crate::feedback::BUZZ.into()),
         }
     }
 }
@@ -138,8 +138,8 @@ mod tests {
         let s = load(&path);
         assert_eq!(s.shortcut, "Alt+X");
         assert_eq!(s.feedback, Feedback::Both);
-        assert_eq!(s.success_sound.as_deref(), Some("screenshot"));
-        assert_eq!(s.failure_sound.as_deref(), Some("system:Basso"));
+        assert_eq!(s.success_sound.as_deref(), Some("app:pop"));
+        assert_eq!(s.failure_sound.as_deref(), Some("app:buzz"));
     }
 
     #[test]

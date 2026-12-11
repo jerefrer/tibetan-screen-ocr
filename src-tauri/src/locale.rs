@@ -47,6 +47,8 @@ mod tests {
         "first_run.title",
         "settings.title",
         "sound.screenshot",
+        "sound.pop",
+        "sound.buzz",
         "notify.title",
         "notify.copied",
         "notify.no_text",

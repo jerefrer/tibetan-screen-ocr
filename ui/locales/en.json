@@ -12,6 +12,8 @@
   "about.title": "About Tibetan Screen OCR",
   "notify.title": "Tibetan Screen OCR",
   "sound.screenshot": "Screenshot",
+  "sound.pop": "Pop",
+  "sound.buzz": "Buzz",
   "notify.copied": "Copied: {preview}",
   "notify.no_text": "No Tibetan text found in the selection.",
   "notify.failed": "Capture failed: {message}",

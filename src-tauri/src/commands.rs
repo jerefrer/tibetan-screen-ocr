@@ -269,7 +269,7 @@ pub fn open_repository() -> Result<(), String> {
 /// The sounds the settings window offers, besides "None".
 #[tauri::command]
 pub fn list_sounds() -> Vec<Sound> {
-    feedback::list_sounds(&feedback::system_roots(), &t("sound.screenshot"))
+    feedback::list_sounds(&feedback::installed_roots(), &|key| t(key))
 }
 
 /// Play a sound from the settings window. An unknown id plays nothing.

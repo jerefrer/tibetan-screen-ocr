@@ -211,3 +211,12 @@
 **Revisit if:** Diagnosis needs debug-level detail or structured logs, or the app grows enough call sites that a framework pays for itself.
 
 ---
+
+## 2026-12-11 — Bundled CC0 sounds as the feedback defaults
+**Chosen:** User decision, from A/B listening against CleanShot X's capture and error sounds: the app ships two CC0 sounds, `app:pop` (Kenney "drop_002") for success and `app:buzz` (Freesound 849841 "ui-popup-sfx" by JeffPearson) for failure, as the defaults. They live in `src-tauri/sounds/` (credits in `CREDITS.md` there), are bundled as resources and listed first in the sound menus, before the macOS sounds. App sound ids are checked against a fixed list before a path is built. This supersedes the "no bundled sound files" part of the previous feedback entry.
+**Alternatives:** CleanShot's own files (proprietary, not ours to ship; playing them from a local CleanShot install was offered); sounds synthesised from scratch (judged too different by Jérémy); the macOS Screenshot and Basso sounds (kept as choices).
+**Why:** Jérémy wants the feel of CleanShot's pop and "errr". The two CC0 files were the closest of about 480 candidates (five Kenney packs and a CC0-filtered Freesound search), ranked by spectrogram distance over the first 250 ms, then chosen by ear.
+**Trade-offs:** About 100 KB of WAV in the bundle. The buzz comes from Freesound's high-quality MP3 preview (the original needs an account), which is inaudible at this length. Existing settings files that saved the old defaults keep them.
+**Revisit if:** The app ships on another OS (the WAV files are portable, `afplay` is not).
+
+---

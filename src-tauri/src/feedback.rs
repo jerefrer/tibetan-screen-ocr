@@ -1,15 +1,24 @@
-//! What the user hears and sees after a capture: a notification, a system sound, or both.
+//! What the user hears and sees after a capture: a notification, a sound, or both.
 //!
-//! Sounds are referenced by a stable id (`"screenshot"`, `"system:Glass"`) and resolved to a file the OS
-//! ships only when played. An unknown or missing sound is silence, never an error.
+//! Sounds are referenced by a stable id (`"app:pop"`, `"screenshot"`, `"system:Glass"`) and resolved to
+//! a file the app or the OS ships only when played. An unknown or missing sound is silence, never an error.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use serde::Serialize;
 
 use crate::flow::CaptureOutcome;
 use crate::settings::{Feedback, Settings};
 
+/// The prefix of a sound the app ships, followed by its name.
+const APP_PREFIX: &str = "app:";
+/// The sounds the app ships (`src-tauri/sounds/<name>.wav`, CC0) and the locale key of their labels.
+const APP_SOUNDS: [(&str, &str); 2] = [("pop", "sound.pop"), ("buzz", "sound.buzz")];
+/// The default success sound.
+pub const POP: &str = "app:pop";
+/// The default failure sound.
+pub const BUZZ: &str = "app:buzz";
 /// The id of macOS's own screenshot sound.
 pub const SCREENSHOT: &str = "screenshot";
 /// The prefix of a sound from `/System/Library/Sounds`, followed by its name without extension.
@@ -18,15 +27,25 @@ const SCREENSHOT_PATH: &str =
     "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif";
 const SYSTEM_SOUNDS_DIR: &str = "/System/Library/Sounds";
 
+/// The folder of the app's own sounds, inside the bundle's resources; set once at startup.
+static APP_SOUNDS_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Record where the bundle keeps the app's sounds. Until then, app sounds resolve to nothing.
+pub fn set_app_sounds_dir(dir: PathBuf) {
+    let _ = APP_SOUNDS_DIR.set(dir);
+}
+
 /// Where the sounds live; tests point these at a temporary folder.
 pub struct SoundRoots<'a> {
+    pub app_dir: &'a Path,
     pub screenshot: &'a Path,
     pub system_dir: &'a Path,
 }
 
-/// The folders of a real Mac.
-pub fn system_roots() -> SoundRoots<'static> {
+/// The folders of this app and of a real Mac.
+pub fn installed_roots() -> SoundRoots<'static> {
     SoundRoots {
+        app_dir: APP_SOUNDS_DIR.get().map_or(Path::new(""), PathBuf::as_path),
         screenshot: Path::new(SCREENSHOT_PATH),
         system_dir: Path::new(SYSTEM_SOUNDS_DIR),
     }
@@ -39,13 +58,21 @@ pub struct Sound {
     pub label: String,
 }
 
-/// The sounds that exist on this Mac: the screenshot sound, then every `.aiff` of the system folder by name.
-pub fn list_sounds(roots: &SoundRoots, screenshot_label: &str) -> Vec<Sound> {
-    let mut sounds = Vec::new();
+/// The sounds that exist: the app's own, the screenshot sound, then every `.aiff` of the system folder by
+/// name. `label` turns a locale key into the text shown.
+pub fn list_sounds(roots: &SoundRoots, label: &dyn Fn(&str) -> String) -> Vec<Sound> {
+    let mut sounds: Vec<Sound> = APP_SOUNDS
+        .iter()
+        .filter(|(name, _)| app_sound_path(roots, name).is_file())
+        .map(|(name, key)| Sound {
+            id: format!("{APP_PREFIX}{name}"),
+            label: label(key),
+        })
+        .collect();
     if roots.screenshot.is_file() {
         sounds.push(Sound {
             id: SCREENSHOT.into(),
-            label: screenshot_label.into(),
+            label: label("sound.screenshot"),
         });
     }
     let mut names: Vec<String> = std::fs::read_dir(roots.system_dir)
@@ -75,10 +102,17 @@ fn is_plain_name(name: &str) -> bool {
             .all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '_')
 }
 
-/// The file to play for `id`, if it names a sound the OS ships and the file is there.
+fn app_sound_path(roots: &SoundRoots, name: &str) -> PathBuf {
+    roots.app_dir.join(format!("{name}.wav"))
+}
+
+/// The file to play for `id`, if it names a sound the app or the OS ships and the file is there.
 pub fn resolve(id: &str, roots: &SoundRoots) -> Option<PathBuf> {
     let path = if id == SCREENSHOT {
         roots.screenshot.to_path_buf()
+    } else if let Some(name) = id.strip_prefix(APP_PREFIX) {
+        let (name, _) = APP_SOUNDS.iter().find(|(known, _)| *known == name)?;
+        app_sound_path(roots, name)
     } else {
         let name = id.strip_prefix(SYSTEM_PREFIX).filter(|n| is_plain_name(n))?;
         roots.system_dir.join(format!("{name}.aiff"))
@@ -88,7 +122,7 @@ pub fn resolve(id: &str, roots: &SoundRoots) -> Option<PathBuf> {
 
 /// Play the sound `id` with `afplay`, without waiting for it. Unknown ids and failures are silent.
 pub fn play(id: &str) {
-    let Some(path) = resolve(id, &system_roots()) else {
+    let Some(path) = resolve(id, &installed_roots()) else {
         return;
     };
     if let Ok(mut child) = std::process::Command::new("/usr/bin/afplay").arg(path).spawn() {
@@ -134,7 +168,12 @@ pub fn feedback_actions(outcome: &CaptureOutcome, settings: &Settings) -> Feedba
 mod tests {
     use super::*;
 
-    fn roots_in(dir: &Path) -> (PathBuf, PathBuf) {
+    fn roots_in(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+        let app = dir.join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        for name in ["pop", "buzz"] {
+            std::fs::write(app.join(format!("{name}.wav")), b"RIFF").unwrap();
+        }
         let system = dir.join("Sounds");
         std::fs::create_dir_all(&system).unwrap();
         for name in ["Glass", "Basso", "Tink"] {
@@ -143,7 +182,11 @@ mod tests {
         std::fs::write(system.join("readme.txt"), b"not a sound").unwrap();
         let screenshot = dir.join("Screen Capture.aif");
         std::fs::write(&screenshot, b"FORM").unwrap();
-        (screenshot, system)
+        (app, screenshot, system)
+    }
+
+    fn label(key: &str) -> String {
+        format!("<{key}>")
     }
 
     fn copied() -> CaptureOutcome {
@@ -162,29 +205,33 @@ mod tests {
     fn with(feedback: Feedback) -> Settings {
         Settings {
             feedback,
-            success_sound: Some(SCREENSHOT.into()),
-            failure_sound: Some("system:Basso".into()),
+            success_sound: Some(POP.into()),
+            failure_sound: Some(BUZZ.into()),
             ..Settings::default()
         }
     }
 
     #[test]
-    fn should_resolve_screenshot_and_system_sounds_when_files_exist() {
+    fn should_resolve_app_screenshot_and_system_sounds_when_files_exist() {
         let dir = tempfile::tempdir().unwrap();
-        let (screenshot, system) = roots_in(dir.path());
+        let (app, screenshot, system) = roots_in(dir.path());
         let roots = SoundRoots {
+            app_dir: &app,
             screenshot: &screenshot,
             system_dir: &system,
         };
         assert_eq!(resolve("screenshot", &roots), Some(screenshot.clone()));
         assert_eq!(resolve("system:Glass", &roots), Some(system.join("Glass.aiff")));
+        assert_eq!(resolve("app:pop", &roots), Some(app.join("pop.wav")));
+        assert_eq!(resolve("app:buzz", &roots), Some(app.join("buzz.wav")));
     }
 
     #[test]
     fn should_resolve_to_nothing_when_id_is_unknown_or_missing() {
         let dir = tempfile::tempdir().unwrap();
-        let (screenshot, system) = roots_in(dir.path());
+        let (app, screenshot, system) = roots_in(dir.path());
         let roots = SoundRoots {
+            app_dir: &app,
             screenshot: &screenshot,
             system_dir: &system,
         };
@@ -198,30 +245,39 @@ mod tests {
             "system:../Sounds/Glass",
             "system:/etc/hosts",
             "/System/Library/Sounds/Glass.aiff",
+            "app:",
+            "app:Glass",
+            "app:../Sounds/Glass",
+            "pop",
         ] {
             assert_eq!(resolve(id, &roots), None, "{id}");
         }
         let gone = SoundRoots {
+            app_dir: &dir.path().join("missing"),
             screenshot: &dir.path().join("missing.aif"),
             system_dir: &system,
         };
         assert_eq!(resolve("screenshot", &gone), None);
+        assert_eq!(resolve("app:pop", &gone), None);
     }
 
     #[test]
-    fn should_list_screenshot_first_then_system_sounds_by_name_when_listing() {
+    fn should_list_app_sounds_then_screenshot_then_system_sounds_by_name_when_listing() {
         let dir = tempfile::tempdir().unwrap();
-        let (screenshot, system) = roots_in(dir.path());
+        let (app, screenshot, system) = roots_in(dir.path());
         let roots = SoundRoots {
+            app_dir: &app,
             screenshot: &screenshot,
             system_dir: &system,
         };
-        let ids: Vec<(String, String)> = list_sounds(&roots, "Screenshot")
+        let ids: Vec<(String, String)> = list_sounds(&roots, &label)
             .into_iter()
             .map(|s| (s.id, s.label))
             .collect();
         let expected: Vec<(String, String)> = [
-            ("screenshot", "Screenshot"),
+            ("app:pop", "<sound.pop>"),
+            ("app:buzz", "<sound.buzz>"),
+            ("screenshot", "<sound.screenshot>"),
             ("system:Basso", "Basso"),
             ("system:Glass", "Glass"),
             ("system:Tink", "Tink"),
@@ -234,16 +290,27 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn should_list_every_default_sound_when_running_on_macos() {
-        let ids: Vec<String> = list_sounds(&system_roots(), "Screenshot")
-            .into_iter()
-            .map(|s| s.id)
-            .collect();
+    fn should_list_every_default_sound_when_app_sounds_are_bundled() {
+        let app_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("sounds");
+        let roots = SoundRoots {
+            app_dir: &app_dir,
+            ..installed_roots()
+        };
+        let ids: Vec<String> = list_sounds(&roots, &label).into_iter().map(|s| s.id).collect();
         let defaults = Settings::default();
         for id in [defaults.success_sound.unwrap(), defaults.failure_sound.unwrap()] {
             assert!(ids.contains(&id), "{id} not in {ids:?}");
-            assert!(resolve(&id, &system_roots()).is_some(), "{id}");
+            assert!(resolve(&id, &roots).is_some(), "{id}");
         }
+    }
+
+    #[test]
+    fn should_default_to_the_app_pop_and_buzz_sounds() {
+        let defaults = Settings::default();
+        assert_eq!(
+            (defaults.success_sound.as_deref(), defaults.failure_sound.as_deref()),
+            (Some(POP), Some(BUZZ))
+        );
     }
 
     #[test]
@@ -266,7 +333,7 @@ mod tests {
             feedback_actions(&copied(), &with(Feedback::Both)),
             FeedbackActions {
                 notify: true,
-                sound: Some(SCREENSHOT.into())
+                sound: Some(POP.into())
             }
         );
     }
@@ -278,7 +345,7 @@ mod tests {
                 feedback_actions(&outcome, &with(Feedback::Both)),
                 FeedbackActions {
                     notify: true,
-                    sound: Some("system:Basso".into())
+                    sound: Some(BUZZ.into())
                 },
                 "{outcome:?}"
             );
@@ -306,14 +373,14 @@ mod tests {
             feedback_actions(&copied(), &s),
             FeedbackActions {
                 notify: false,
-                sound: Some(SCREENSHOT.into())
+                sound: Some(POP.into())
             }
         );
         assert_eq!(
             feedback_actions(&failed(), &s),
             FeedbackActions {
                 notify: false,
-                sound: Some("system:Basso".into())
+                sound: Some(BUZZ.into())
             }
         );
     }
