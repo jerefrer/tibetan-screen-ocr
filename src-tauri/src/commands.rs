@@ -277,9 +277,10 @@ pub fn list_sounds() -> Vec<Sound> {
 /// its original name, `encodeURIComponent`-encoded. The new sound is returned so the window can select it.
 #[tauri::command]
 pub fn add_custom_sound(request: tauri::ipc::Request<'_>) -> Result<Sound, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+    let Some(bytes) = body_bytes(request.body()) else {
         return Err(t_with("sound.import_failed", &[("message", "expected the file bytes")]));
     };
+    let bytes = bytes.as_ref();
     let name = request
         .headers()
         .get("x-file-name")
@@ -301,6 +302,20 @@ pub fn add_custom_sound(request: tauri::ipc::Request<'_>) -> Result<Sound, Strin
             applog::log(&format!("sounds: import refused: {e:?}"));
             Err(import_message(&e))
         }
+    }
+}
+
+/// The file's bytes from an IPC body. Tauri sends a `Uint8Array` raw over its custom protocol, and as a
+/// JSON array of numbers when it has to fall back to the webview's message channel.
+fn body_bytes(body: &tauri::ipc::InvokeBody) -> Option<std::borrow::Cow<'_, [u8]>> {
+    match body {
+        tauri::ipc::InvokeBody::Raw(bytes) => Some(std::borrow::Cow::Borrowed(bytes)),
+        tauri::ipc::InvokeBody::Json(serde_json::Value::Array(items)) => items
+            .iter()
+            .map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok()))
+            .collect::<Option<Vec<u8>>>()
+            .map(std::borrow::Cow::Owned),
+        tauri::ipc::InvokeBody::Json(_) => None,
     }
 }
 
@@ -380,6 +395,22 @@ mod tests {
             download_message(&progress(DownloadState::Error, Some("stalled"))).as_deref(),
             Some("download: failed at 512 of 1104 MB: stalled")
         );
+    }
+
+    #[test]
+    fn should_read_the_file_bytes_from_either_ipc_transport() {
+        use tauri::ipc::InvokeBody;
+        let raw = InvokeBody::Raw(vec![1, 2, 255]);
+        assert_eq!(body_bytes(&raw).as_deref(), Some(&[1u8, 2, 255][..]));
+        let json = InvokeBody::Json(serde_json::json!([1, 2, 255]));
+        assert_eq!(body_bytes(&json).as_deref(), Some(&[1u8, 2, 255][..]));
+        for bad in [
+            serde_json::json!([1, 256]),
+            serde_json::json!([-1]),
+            serde_json::json!({"0": 1}),
+        ] {
+            assert_eq!(body_bytes(&InvokeBody::Json(bad.clone())), None, "{bad}");
+        }
     }
 
     #[test]

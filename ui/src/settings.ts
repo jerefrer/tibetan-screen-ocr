@@ -117,8 +117,15 @@ function soundSay(text: string | null): void {
   m.hidden = text === null;
 }
 
+/// The app refuses larger files; checked here too so a long recording is not sent across for nothing.
+const MAX_SOUND_BYTES = 5 * 1024 * 1024;
+
 async function importSound(file: File): Promise<void> {
   soundSay(null);
+  if (file.size > MAX_SOUND_BYTES) {
+    soundSay(t("sound.import_too_large"));
+    return;
+  }
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const added = await invokeRaw<Sound>("add_custom_sound", bytes, {
