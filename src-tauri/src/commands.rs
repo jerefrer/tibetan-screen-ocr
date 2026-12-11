@@ -174,6 +174,16 @@ pub fn licences() -> Licences {
     }
 }
 
+/// Open the project page in the default browser. The URL is fixed here: the window passes none.
+#[tauri::command]
+pub fn open_repository() -> Result<(), String> {
+    std::process::Command::new("open")
+        .arg("https://github.com/jerefrer/tibetan-screen-ocr")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// The UI strings (`ui/locales/en.json`).
 #[tauri::command]
 pub fn locale() -> serde_json::Value {
@@ -186,8 +196,10 @@ mod tests {
 
     #[test]
     fn should_reject_unknown_idle_value_when_saving() {
-        let mut s = Settings::default();
-        s.idle_minutes = Some(7);
+        let mut s = Settings {
+            idle_minutes: Some(7),
+            ..Settings::default()
+        };
         assert!(validate(&s).is_err());
         s.idle_minutes = Some(0);
         assert!(validate(&s).is_err());

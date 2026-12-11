@@ -214,6 +214,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::locale,
             commands::app_version,
             commands::licences,
+            commands::open_repository,
         ])
         .setup(move |app| {
             app.set_activation_policy(ActivationPolicy::Accessory);

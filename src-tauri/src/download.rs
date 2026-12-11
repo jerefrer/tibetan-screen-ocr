@@ -147,8 +147,10 @@ mod tests {
 
     #[test]
     fn should_prefer_settings_manifest_url_over_env_and_config() {
-        let mut s = Settings::default();
-        s.model_manifest_url = Some("http://settings/m.json".into());
+        let mut s = Settings {
+            model_manifest_url: Some("http://settings/m.json".into()),
+            ..Settings::default()
+        };
         assert_eq!(
             manifest_url(&s, Some("http://env/m.json".into()), "http://config/m.json"),
             "http://settings/m.json"
