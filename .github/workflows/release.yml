@@ -80,6 +80,35 @@ jobs:
           releaseDraft: true
           args: --target ${{ env.TARGET }}
 
+      # Tauri notarises and staples the .app only. A downloaded .dmg is checked by Gatekeeper too, so it gets
+      # its own ticket, and the stapled copy replaces the one tauri-action attached to the draft.
+      - name: Notarise and staple the disk image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          set -euo pipefail
+          dmgs=("target/$TARGET/release/bundle/dmg"/*.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ] || [ ! -f "${dmgs[0]}" ]; then
+            echo "::error::expected exactly one .dmg, found: ${dmgs[*]}"
+            exit 1
+          fi
+          dmg="${dmgs[0]}"
+          result="$(xcrun notarytool submit "$dmg" --wait --output-format json \
+            --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")"
+          echo "$result"
+          status="$(python3 -c 'import json, sys; print(json.load(sys.stdin).get("status", ""))' <<< "$result")"
+          if [ "$status" != "Accepted" ]; then
+            echo "::error::notarisation of the .dmg ended with status '$status'"
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+          # GitHub turns the spaces of an asset name into dots: same name as tauri-action's upload.
+          upload="$RUNNER_TEMP/$(basename "$dmg" | tr ' ' '.')"
+          cp "$dmg" "$upload"
+          gh release upload "$GITHUB_REF_NAME" "$upload" --clobber
+
       - name: Remove the API key
         if: always()
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
@@ -108,8 +137,8 @@ jobs:
           echo "--- Gatekeeper and notarisation tickets"
           spctl -a -vv -t exec "$app"
           xcrun stapler validate "$app"
-          # Tauri staples the .app; a ticket on the .dmg is not guaranteed, so it only warns.
-          xcrun stapler validate "$dmg" || echo "::warning::no notarisation ticket stapled to $dmg"
+          xcrun stapler validate "$dmg"
+          spctl -a -vv -t open --context context:primary-signature "$dmg"
 
           echo "--- the signed sidecar executes (a signing or runtime problem kills it before it prints)"
           env -i PATH="$PATH" HOME="$HOME" "$sidecar" --version
