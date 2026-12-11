@@ -68,10 +68,7 @@ mod tests {
 
     #[test]
     fn should_drop_strips_without_text_when_cleaning_several_strips() {
-        assert_eq!(
-            clean_strips(&["ཀ", "empty page", " ཁ \n"]).as_deref(),
-            Some("ཀ\nཁ")
-        );
+        assert_eq!(clean_strips(&["ཀ", "empty page", " ཁ \n"]).as_deref(), Some("ཀ\nཁ"));
         assert_eq!(clean_strips(&["empty page", "hello"]), None);
         assert_eq!(clean_strips(&["བཀྲ་ཤིས།"]), clean_output("བཀྲ་ཤིས།"));
     }

@@ -70,7 +70,11 @@ fn serve(files: HashMap<String, Vec<u8>>) -> TestServer {
                     if path != "manifest.json" {
                         s.ranges.push(range.clone());
                     }
-                    let stall = if path != "manifest.json" { s.stall_after.take() } else { None };
+                    let stall = if path != "manifest.json" {
+                        s.stall_after.take()
+                    } else {
+                        None
+                    };
                     (s.drop_after, s.ignore_range, stall)
                 };
                 let start = match (&range, ignore_range) {
@@ -97,9 +101,7 @@ fn serve(files: HashMap<String, Vec<u8>>) -> TestServer {
                 } else {
                     drop_after = None;
                 }
-                let send = stall_after
-                    .or(drop_after)
-                    .map_or(part.len(), |n| n.min(part.len()));
+                let send = stall_after.or(drop_after).map_or(part.len(), |n| n.min(part.len()));
                 let _ = stream.write_all(&part[..send]);
                 if stall_after.is_some() {
                     st.lock().unwrap().body_bytes_served += send;
@@ -428,8 +430,15 @@ fn should_fail_in_bounded_time_and_resume_when_server_stalls_mid_body() {
         std::time::Duration::from_millis(500),
     );
 
-    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
-    assert!(matches!(first, Err(ModelError::Http(_) | ModelError::Io(_))), "{first:?}");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(
+        matches!(first, Err(ModelError::Http(_) | ModelError::Io(_))),
+        "{first:?}"
+    );
     let part = root.path().join(".staging-v1/model-Q4.gguf.part");
     let kept = std::fs::metadata(&part).unwrap().len();
     assert!(kept > 0 && kept < 200_000, "{kept}");
