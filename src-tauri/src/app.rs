@@ -26,12 +26,27 @@ use crate::tray::{self, TrayItems, id};
 struct AppState {
     settings: Mutex<Settings>,
     path: PathBuf,
-    capturing: AtomicBool,
+    capturing: Arc<AtomicBool>,
 }
 
 impl AppState {
     fn settings(&self) -> MutexGuard<'_, Settings> {
         self.settings.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Holds the one-capture-at-a-time flag; releases it when dropped, panic or not.
+struct CaptureGuard(Arc<AtomicBool>);
+
+impl CaptureGuard {
+    fn try_acquire(flag: &Arc<AtomicBool>) -> Option<CaptureGuard> {
+        (!flag.swap(true, Ordering::SeqCst)).then(|| CaptureGuard(Arc::clone(flag)))
+    }
+}
+
+impl Drop for CaptureGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 
@@ -84,13 +99,18 @@ pub fn handle_args(app: &AppHandle, args: &[String]) {
 
 /// Start a capture on a worker thread. One at a time: a request made while another runs is ignored.
 pub fn start_capture(app: &AppHandle) {
-    if app.state::<AppState>().capturing.swap(true, Ordering::SeqCst) {
+    // A forwarded launch can arrive before setup has managed the state.
+    let Some(state) = app.try_state::<AppState>() else {
         return;
-    }
+    };
+    let Some(guard) = CaptureGuard::try_acquire(&state.capturing) else {
+        return;
+    };
     let app = app.clone();
-    std::thread::spawn(move || {
+    // If the spawn fails, the closure and its guard are dropped, which releases the flag.
+    let _ = std::thread::Builder::new().spawn(move || {
+        let _guard = guard;
         capture_flow(&app);
-        app.state::<AppState>().capturing.store(false, Ordering::SeqCst);
     });
 }
 
@@ -118,9 +138,12 @@ fn capture_flow(app: &AppHandle) {
     let supervisor = app.state::<Supervisor>();
     let mut capture = capture_region;
     let mut ocr = |png: &[u8]| {
-        supervisor
-            .ocr_png(png)
-            .map_err(|e| format!("{e} (server log: {})", log_path().display()))
+        supervisor.ocr_png(png).map_err(|e| {
+            t_with(
+                "error.server",
+                &[("detail", &e.to_string()), ("log", &log_path().display().to_string())],
+            )
+        })
     };
     let mut write_clipboard = |text: &str| app.clipboard().write_text(text).map_err(|e| e.to_string());
     let outcome = run_capture(
@@ -185,7 +208,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             app.manage(AppState {
                 settings: Mutex::new(loaded),
                 path,
-                capturing: AtomicBool::new(false),
+                capturing: Arc::new(AtomicBool::new(false)),
             });
             if let Err(e) = handle.global_shortcut().register(shortcut.as_str()) {
                 eprintln!("tibetan-screen-ocr: shortcut {shortcut}: {e}");
@@ -219,6 +242,20 @@ pub fn run(args: Vec<String>) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn should_release_flag_when_guarded_work_panics() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let guard = CaptureGuard::try_acquire(&flag).expect("free flag");
+        assert!(CaptureGuard::try_acquire(&flag).is_none());
+        let result = std::thread::spawn(move || {
+            let _guard = guard;
+            panic!("capture blew up");
+        })
+        .join();
+        assert!(result.is_err());
+        assert!(CaptureGuard::try_acquire(&flag).is_some());
+    }
 
     #[test]
     fn should_switch_to_wylie_and_back_when_format_items_clicked() {

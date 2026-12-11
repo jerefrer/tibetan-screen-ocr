@@ -14,7 +14,7 @@ CI into GitHub Releases and updated automatically.
 - [ ] Server lifetime tied to the app: parent-death watch so a hard kill or Force Quit does not orphan `llama-server` (SIGTERM/SIGINT/SIGHUP already handled in Phase 1)
 - [x] Captures still above the encoder's pixel limit after cropping (dense whole pages): split into strips, one request each
 - [x] Clipboard only written on success; notifications for success, no text, and errors
-- [ ] `--capture` forwarded to the running instance
+- [x] `--capture` forwarded to the running instance
 - [ ] Settings and first-run windows (minimal TS UI, strings in locale files)
 - [x] Model manager: manifest with SHA-256, resumable download, atomic switch
 - [ ] One config file for app id, name, model manifest URL, update URL, signing (G8)

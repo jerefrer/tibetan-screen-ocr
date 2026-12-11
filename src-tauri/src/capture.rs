@@ -4,6 +4,8 @@ use std::path::Path;
 
 use core_graphics::access::ScreenCaptureAccess;
 
+use crate::locale::t_with;
+
 pub fn has_screen_recording() -> bool {
     ScreenCaptureAccess.preflight()
 }
@@ -24,9 +26,9 @@ pub fn capture_region() -> Result<Option<Vec<u8>>, String> {
         .args(["-i", "-x"])
         .arg(&tmp)
         .status()
-        .map_err(|e| format!("cannot run screencapture: {e}"))?;
+        .map_err(|e| t_with("error.screencapture_run", &[("detail", &e.to_string())]))?;
     if !status.success() {
-        return Err(format!("screencapture failed ({status})"));
+        return Err(t_with("error.screencapture_failed", &[("status", &status.to_string())]));
     }
     read_capture(&tmp)
 }

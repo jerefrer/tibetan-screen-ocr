@@ -46,6 +46,9 @@ mod tests {
         "notify.no_model",
         "notify.grant_screen_recording",
         "notify.shortcut_failed",
+        "error.server",
+        "error.screencapture_run",
+        "error.screencapture_failed",
     ];
 
     #[test]
@@ -68,7 +71,11 @@ mod tests {
 
     #[test]
     fn should_list_every_literal_key_passed_to_t_in_sources() {
-        let sources = [include_str!("tray.rs"), include_str!("app.rs")];
+        let sources = [
+            include_str!("tray.rs"),
+            include_str!("app.rs"),
+            include_str!("capture.rs"),
+        ];
         for src in sources {
             for call in ["t(\"", "t_with(\""] {
                 for (at, _) in src.match_indices(call) {

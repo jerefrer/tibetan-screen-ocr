@@ -31,8 +31,7 @@ impl Default for Settings {
     }
 }
 
-/// Idle timeout choices offered in the settings window (Task 7).
-#[allow(dead_code)]
+/// Idle timeout choices offered in the settings window; anything else in a file is not trusted.
 pub const IDLE_CHOICES: [Option<u32>; 5] = [Some(1), Some(5), Some(10), Some(30), None];
 
 /// Missing or corrupt file gives the defaults; a corrupt file is kept as `<name>.bad`.
@@ -40,12 +39,16 @@ pub fn load(path: &Path) -> Settings {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Settings::default();
     };
-    serde_json::from_str(&text).unwrap_or_else(|_| {
+    let mut s: Settings = serde_json::from_str(&text).unwrap_or_else(|_| {
         let mut bad = path.as_os_str().to_owned();
         bad.push(".bad");
         let _ = std::fs::rename(path, bad);
         Settings::default()
-    })
+    });
+    if !IDLE_CHOICES.contains(&s.idle_minutes) {
+        s.idle_minutes = Settings::default().idle_minutes;
+    }
+    s
 }
 
 /// Write through a temp file and a rename, so a crash never leaves half a file.
@@ -93,6 +96,16 @@ mod tests {
         assert!(s.wylie);
         assert_eq!(s.idle_minutes, None);
         assert_eq!(s.shortcut, Settings::default().shortcut);
+    }
+
+    #[test]
+    fn should_fall_back_to_default_idle_when_file_has_unknown_idle_minutes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"idle_minutes": 0, "wylie": true}"#).unwrap();
+        let s = load(&path);
+        assert_eq!(s.idle_minutes, Some(10));
+        assert!(s.wylie);
     }
 
     #[test]
