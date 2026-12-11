@@ -20,15 +20,16 @@ Throwaway benchmark that chose the engine for the screenshot-to-clipboard tool. 
 | `build_report_data.py`, `report_template.html` | Build the report page from the scores |
 | `results/` | Every engine's outputs (`out*_*.json`), scores, the report |
 | `gguf/` | Converted model: text Q4_K_M and Q8_0, vision encoder f16 (not in git) |
-| `patches/` | llama.cpp diff (sequential image positions + converter fallback) and its base commit |
 
 ## Rebuilding the environment
 
 The scripts expect these beside them (none are kept, all are reproducible):
 
 - `model/`: `hf download BDRC/tibetan-ocr --local-dir model`
-- `llama.cpp/`: clone at the commit in `patches/llama.cpp-base-commit.txt`, `git apply` the patch, then
-  `cmake -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF && cmake --build build -j --target llama-server llama-quantize`
+- `llama.cpp/`: clone at the commit in `../third_party/llama.cpp/llama.cpp-base-commit.txt`, `git apply` the patch
+  beside it (sequential image positions + converter fallback), then
+  `cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j --target llama-server llama-quantize`.
+  The app's own server build is `scripts/build-llama-server.sh` at the repository root.
 - `.venv/`: Python 3.12 with `transformers>=5.15 torch torchvision accelerate pillow huggingface_hub sentencepiece protobuf numpy uharfbuzz fonttools brotli` and `llama.cpp/gguf-py`
 - `tessdata_best/bod.traineddata` (tessdata_best) and `tessdata_bdrc/bod_uchen.traineddata` (`BDRC/Bod_uchen_tesseract`)
 - `bdrc_app/`: clone of `buda-base/tibetan-ocr-app` with `git lfs pull`, its v0.1 models zip extracted to `OCRModels/`, and its own venv
