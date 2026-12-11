@@ -1,0 +1,16 @@
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+Thumbs.db
+
+# Large or reproducible spike artefacts (see spike/README.md)
+*.gguf
+spike/model/
+spike/llama.cpp/
+spike/.venv/
+spike/bdrc_app/
+spike/tessdata_best/
+spike/tessdata_bdrc/
+__pycache__/
