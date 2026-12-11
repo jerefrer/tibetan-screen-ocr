@@ -1,0 +1,9 @@
+[package]
+name = "tibetan-screen-ocr"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Select a region of the screen, get the Tibetan text in it"
+
+[dependencies]
+ocr-core = { path = "../crates/ocr-core" }
