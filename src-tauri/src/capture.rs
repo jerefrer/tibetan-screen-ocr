@@ -27,10 +27,26 @@ pub fn capture_region() -> Result<Option<Vec<u8>>, String> {
         .arg(&tmp)
         .status()
         .map_err(|e| t_with("error.screencapture_run", &[("detail", &e.to_string())]))?;
-    if !status.success() {
-        return Err(t_with("error.screencapture_failed", &[("status", &status.to_string())]));
+    interpret(
+        status.success(),
+        read_capture(&tmp),
+        &t_with("error.screencapture_failed", &[("status", &status.to_string())]),
+    )
+}
+
+/// The file decides: bytes are a capture whatever the exit status, an empty or missing file is a
+/// cancel (Esc makes `screencapture` leave no image), and only an unreadable file after a failed run
+/// is reported, with the status message.
+fn interpret(
+    status_ok: bool,
+    file: Result<Option<Vec<u8>>, String>,
+    failed_message: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    match file {
+        Ok(bytes) => Ok(bytes),
+        Err(_) if !status_ok => Err(failed_message.to_owned()),
+        Err(e) => Err(e),
     }
-    read_capture(&tmp)
 }
 
 /// The PNG `screencapture` wrote; a missing or empty file means cancelled. The file is deleted.
@@ -47,6 +63,30 @@ fn read_capture(path: &Path) -> Result<Option<Vec<u8>>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn should_treat_empty_file_as_cancel_when_status_is_non_zero() {
+        assert_eq!(interpret(false, Ok(None), "failed"), Ok(None));
+        assert_eq!(interpret(true, Ok(None), "failed"), Ok(None));
+    }
+
+    #[test]
+    fn should_return_bytes_when_file_has_content_whatever_the_status() {
+        assert_eq!(
+            interpret(false, Ok(Some(b"png".to_vec())), "failed"),
+            Ok(Some(b"png".to_vec()))
+        );
+        assert_eq!(
+            interpret(true, Ok(Some(b"png".to_vec())), "failed"),
+            Ok(Some(b"png".to_vec()))
+        );
+    }
+
+    #[test]
+    fn should_report_status_message_when_run_failed_and_file_unreadable() {
+        assert_eq!(interpret(false, Err("denied".into()), "failed"), Err("failed".into()));
+        assert_eq!(interpret(true, Err("denied".into()), "failed"), Err("denied".into()));
+    }
 
     #[test]
     fn should_return_none_when_capture_file_is_empty() {
