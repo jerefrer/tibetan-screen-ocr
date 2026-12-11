@@ -1,9 +1,12 @@
 mod app;
 mod capture;
+mod commands;
+mod download;
 mod flow;
 mod locale;
 mod settings;
 mod tray;
+mod windows;
 
 use std::process::ExitCode;
 

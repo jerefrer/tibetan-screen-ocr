@@ -1,0 +1,76 @@
+//! The three windows: first run, settings, about. Fixed size, one of each, focused when already open.
+
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+use crate::locale::t;
+
+#[derive(Clone, Copy)]
+pub enum Window {
+    FirstRun,
+    Settings,
+    About,
+}
+
+impl Window {
+    fn label(self) -> &'static str {
+        match self {
+            Window::FirstRun => "first-run",
+            Window::Settings => "settings",
+            Window::About => "about",
+        }
+    }
+
+    fn page(self) -> &'static str {
+        match self {
+            Window::FirstRun => "first-run.html",
+            Window::Settings => "settings.html",
+            Window::About => "about.html",
+        }
+    }
+
+    fn title(self) -> String {
+        match self {
+            Window::FirstRun => t("first_run.title"),
+            Window::Settings => t("settings.title"),
+            Window::About => t("about.title"),
+        }
+    }
+
+    fn size(self) -> (f64, f64) {
+        match self {
+            Window::FirstRun => (520.0, 600.0),
+            Window::Settings => (480.0, 640.0),
+            Window::About => (460.0, 600.0),
+        }
+    }
+}
+
+/// Open the window, or focus it when it already exists. Windows are built on the main thread: the
+/// callers include the capture thread and menu callbacks.
+pub fn open(app: &AppHandle, which: Window) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(w) = handle.get_webview_window(which.label()) {
+            let _ = w.show();
+            let _ = w.set_focus();
+            return;
+        }
+        let (width, height) = which.size();
+        let built = WebviewWindowBuilder::new(&handle, which.label(), WebviewUrl::App(which.page().into()))
+            .title(which.title())
+            .inner_size(width, height)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .center()
+            .focused(true)
+            .build();
+        match built {
+            // A tray-only app is not frontmost by itself; without this the window opens behind others.
+            Ok(w) => {
+                let _ = w.set_focus();
+            }
+            Err(e) => eprintln!("tibetan-screen-ocr: cannot open the {} window: {e}", which.label()),
+        }
+    });
+}

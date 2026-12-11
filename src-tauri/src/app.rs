@@ -12,25 +12,29 @@ use ocr_core::models::{models_root, resolve_model_dir};
 use ocr_core::supervisor::{EngineState, Supervisor};
 use ocr_core::text::OutputOptions;
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent};
+use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::capture::{capture_region, has_screen_recording, request_screen_recording};
+use crate::commands;
+use crate::download::Downloads;
 use crate::flow::{CaptureOutcome, Effects, run_capture};
 use crate::locale::{t, t_with};
 use crate::settings::{self, Settings};
 use crate::tray::{self, TrayItems, id};
+use crate::windows::{self, Window};
 
 /// The user's settings and where they live, plus the flag that keeps captures from overlapping.
-struct AppState {
-    settings: Mutex<Settings>,
-    path: PathBuf,
-    capturing: Arc<AtomicBool>,
+pub struct AppState {
+    pub settings: Mutex<Settings>,
+    pub path: PathBuf,
+    pub capturing: Arc<AtomicBool>,
 }
 
 impl AppState {
-    fn settings(&self) -> MutexGuard<'_, Settings> {
+    pub fn settings(&self) -> MutexGuard<'_, Settings> {
         self.settings.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -50,7 +54,12 @@ impl Drop for CaptureGuard {
     }
 }
 
-fn idle_timeout(minutes: Option<u32>) -> Option<Duration> {
+/// Whether an active (or hand-placed, flat) model is ready to use.
+fn model_present() -> bool {
+    ModelFiles::from_dir(&resolve_model_dir(&models_root())).is_ok()
+}
+
+pub fn idle_timeout(minutes: Option<u32>) -> Option<Duration> {
     minutes.map(|m| Duration::from_secs(u64::from(m) * 60))
 }
 
@@ -115,11 +124,8 @@ pub fn start_capture(app: &AppHandle) {
 }
 
 fn capture_flow(app: &AppHandle) {
-    let model_dir = resolve_model_dir(&models_root());
-    if ModelFiles::from_dir(&model_dir).is_err() {
-        // The first-run window (Task 7) takes this over.
-        let folder = model_dir.display().to_string();
-        notify(app, t_with("notify.no_model", &[("folder", &folder)]));
+    if !model_present() {
+        windows::open(app, Window::FirstRun);
         return;
     }
     if !has_screen_recording() {
@@ -196,6 +202,19 @@ pub fn run(args: Vec<String>) -> ExitCode {
         .plugin(shortcuts)
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .invoke_handler(tauri::generate_handler![
+            commands::get_settings,
+            commands::save_settings,
+            commands::model_status,
+            commands::start_download,
+            commands::pause_download,
+            commands::screen_recording_status,
+            commands::open_screen_recording_settings,
+            commands::locale,
+            commands::app_version,
+            commands::licences,
+        ])
         .setup(move |app| {
             app.set_activation_policy(ActivationPolicy::Accessory);
             let handle = app.handle().clone();
@@ -205,6 +224,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             tray::build(&handle, &loaded)?;
             let shortcut = loaded.shortcut.clone();
             // Managed before the shortcut is live, so a key press never finds the state missing.
+            app.manage(Arc::new(Downloads::default()));
             app.manage(AppState {
                 settings: Mutex::new(loaded),
                 path,
@@ -213,6 +233,9 @@ pub fn run(args: Vec<String>) -> ExitCode {
             if let Err(e) = handle.global_shortcut().register(shortcut.as_str()) {
                 eprintln!("tibetan-screen-ocr: shortcut {shortcut}: {e}");
                 notify(&handle, t_with("notify.shortcut_failed", &[("shortcut", &shortcut)]));
+            }
+            if !model_present() {
+                windows::open(&handle, Window::FirstRun);
             }
             handle_args(&handle, &first_args);
             Ok(())

@@ -1,4 +1,4 @@
-// Bundles ui/src/*.ts into ui/dist/ and copies the static files next to them.
+// Bundles ui/src/*.ts (one per window; i18n.ts is shared, not an entry) into ui/dist/ and copies the static files next to them.
 import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 
 const entries = existsSync(src)
-  ? readdirSync(src).filter((f) => f.endsWith(".ts")).map((f) => join(src, f))
+  ? readdirSync(src).filter((f) => f.endsWith(".ts") && f !== "i18n.ts").map((f) => join(src, f))
   : [];
 if (entries.length > 0) {
   await build({ entryPoints: entries, outdir: dist, bundle: true, format: "iife", target: "es2022" });

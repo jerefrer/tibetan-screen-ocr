@@ -148,3 +148,12 @@
 **Why:** A queued capture would open a second selector after the first finished, which surprises the user. A missing model makes the permission prompt pointless. Keeping item handles avoids rebuilding the menu while it closes.
 **Trade-offs:** With no model the app only notifies until the first-run window (Task 7) exists; a shortcut that cannot be registered is reported once at launch.
 **Revisit if:** Users double-press the shortcut expecting two captures, or the settings window (Task 7) changes the shortcut at runtime (then re-registration is needed).
+
+---
+
+## 2026-12-11 — Windows: auto-saved settings, download job slot, windows opened on the main thread
+**Chosen:** The settings window saves on every change (no Save button); `save_settings` validates `idle_minutes` against `IDLE_CHOICES`, registers a changed shortcut before anything else and unregisters the old one only after autostart succeeded, so a failure leaves the old shortcut live. One download job at a time: `Downloads` keeps the cancel flag of the running job and frees it before the terminal event (paused, done, error) goes out, so the window can restart at once; pause is the cancel flag, resume is a new job (partial files resume through `Range`). The manifest URL is settings override, else `TSO_MODEL_MANIFEST_URL`, else `plugins.distribution.modelManifestUrl`. A capture with no model now opens the first-run window instead of notifying. Windows are built through `run_on_main_thread` (the capture thread and menu callbacks are not the main thread). No interface-language selector until a second locale exists. Licence texts live in `src-tauri/licenses/` and reach the about window through the `licences` command (`include_str!`). The Apache-2.0 text is the standard one from a local crate copy; the model notice names BDRC and the Hugging Face repository only.
+**Alternatives:** A Save button; letting the UI pause by dropping the job; reading licence files at runtime from the bundle.
+**Why:** Auto-save matches the tray menu, which also saves each click; a slot cleared before the terminal event avoids a "download already running" error on instant resume; compiled-in licences cannot go missing from the bundle.
+**Trade-offs:** The shortcut recorder cannot capture combinations macOS reserves; the first-run window shows progress only from the next event if opened mid-download; pause latency is one 64 KiB read.
+**Revisit if:** A second locale is added (add the selector), or users report the window missing progress after reopening mid-download.

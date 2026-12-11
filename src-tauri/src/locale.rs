@@ -10,6 +10,11 @@ fn strings() -> &'static HashMap<String, String> {
     })
 }
 
+/// Every string, as the JSON object the web windows read.
+pub fn all() -> serde_json::Value {
+    serde_json::to_value(strings()).expect("strings serialize")
+}
+
 /// The string for `key`; the key itself when it has no translation.
 pub fn t(key: &str) -> String {
     strings().get(key).cloned().unwrap_or_else(|| key.to_string())
@@ -39,11 +44,12 @@ mod tests {
         "tray.about",
         "tray.quit",
         "about.title",
+        "first_run.title",
+        "settings.title",
         "notify.title",
         "notify.copied",
         "notify.no_text",
         "notify.failed",
-        "notify.no_model",
         "notify.grant_screen_recording",
         "notify.shortcut_failed",
         "error.server",
@@ -75,6 +81,8 @@ mod tests {
             include_str!("tray.rs"),
             include_str!("app.rs"),
             include_str!("capture.rs"),
+            include_str!("windows.rs"),
+            include_str!("commands.rs"),
         ];
         for src in sources {
             for call in ["t(\"", "t_with(\""] {

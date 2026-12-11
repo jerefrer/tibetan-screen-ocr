@@ -5,10 +5,11 @@ use ocr_core::supervisor::EngineState;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager};
 
 use crate::locale::{t, t_with};
 use crate::settings::Settings;
+use crate::windows::{self, Window};
 
 const TRAY_ID: &str = "main";
 
@@ -141,20 +142,9 @@ fn on_menu(app: &AppHandle, menu_id: &str) {
                 let _ = std::process::Command::new("open").arg(dir).spawn();
             }
         }
-        id::ABOUT => open_about(app),
-        // The other items are wired in Tasks 7 and 8.
+        id::ABOUT => windows::open(app, Window::About),
+        id::SETTINGS => windows::open(app, Window::Settings),
+        // The update items are wired in Task 8.
         _ => {}
     }
-}
-
-fn open_about(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("about") {
-        let _ = w.set_focus();
-        return;
-    }
-    let _ = WebviewWindowBuilder::new(app, "about", WebviewUrl::App("about.html".into()))
-        .title(t("about.title"))
-        .inner_size(360.0, 240.0)
-        .resizable(false)
-        .build();
 }

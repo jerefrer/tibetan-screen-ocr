@@ -15,7 +15,7 @@ CI into GitHub Releases and updated automatically.
 - [x] Captures still above the encoder's pixel limit after cropping (dense whole pages): split into strips, one request each
 - [x] Clipboard only written on success; notifications for success, no text, and errors
 - [x] `--capture` forwarded to the running instance
-- [ ] Settings and first-run windows (minimal TS UI, strings in locale files)
+- [x] Settings and first-run windows (minimal TS UI, strings in locale files)
 - [x] Model manager: manifest with SHA-256, resumable download, atomic switch
 - [ ] One config file for app id, name, model manifest URL, update URL, signing (G8)
 - [x] Portable `llama-server` build for aarch64-apple-darwin (no `-mcpu=native`)
