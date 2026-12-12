@@ -301,3 +301,12 @@
 **Revisit if:** A crash points at memory crossing DLLs (switch to the shared runtime shipped app-local), or the Windows bench shows the thread pool slower than OpenMP.
 
 ---
+
+## 2026-12-12 — The Windows server shares the DLL C++ runtime, shipped app-local
+**Chosen:** Build llama.cpp on Windows with the DLL C++ runtime (`/MD`) and copy the runtime DLLs (`msvcp140*.dll`, `vcruntime140*.dll`, `concrt140.dll`) from the building Visual Studio's redistributable folder next to the server. This replaces the "runtime linked into every DLL" call of the entry above.
+**Alternatives:** Keep a static runtime per DLL; require the Visual C++ redistributable on the PC.
+**Why:** With a runtime copy in each DLL, the server died while loading any model (`FAST_FAIL_INVALID_ARG` in `llama.dll`, found by running it under cdb in CI): a C runtime object made by one DLL's copy was handed to another's, which rejects it. The DLL runtime is what upstream builds and tests; app-local deployment is supported by Microsoft and asks nothing of the user.
+**Trade-offs:** Four or five more files in the install folder, and they are not serviced by Windows Update; a newer system copy is not used while ours sits next to the server.
+**Revisit if:** The app moves to an installer that can install the redistributable, or Microsoft drops app-local deployment.
+
+---
