@@ -48,6 +48,7 @@ mod tests {
         "first_run.title",
         "settings.title",
         "update.title",
+        "pill.reading",
         "sound.screenshot",
         "sound.drop1",
         "sound.drop2",

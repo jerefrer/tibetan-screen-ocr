@@ -32,6 +32,7 @@
   "notify.shortcut_failed": "The shortcut {shortcut} could not be registered. Another app may be using it.",
   "notify.update_failed": "Update failed: {message}",
   "notify.updated": "Updated to version {version}.",
+  "pill.reading": "Reading the text…",
   "error.server": "{detail} (server log: {log})",
   "error.screencapture_run": "Cannot run screencapture: {detail}",
   "error.screencapture_failed": "screencapture failed ({status})",

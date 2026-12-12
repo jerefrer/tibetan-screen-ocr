@@ -265,3 +265,12 @@
 **Revisit if:** Intel users report captures too slow to be useful, or a release drops macOS versions that Intel Macs run.
 
 ---
+
+## 2026-12-12 — A pill beside the selection while a slow capture is read
+**Chosen:** User decision: when reading a capture takes more than one second, a small pill appears below and to the right of the cursor (where the selection ended), "Reading the text…" with a spinner, and goes away as soon as the capture ends, before the notification and the sound. My calls: it is a native AppKit panel (`NSPanel`, non-activating, borderless, translucent HUD material, clicks pass through, on every Space and over full-screen apps), not a Tauri webview window; the delay is 1 s; the text never changes (no "starting the engine" stage, no band count).
+**Alternatives:** A notification "Reading…" (it cannot update, so two notifications per capture, both left in Notification Center); the blinking menu bar icon alone (unnoticed at 10 s); a transparent Tauri window drawing the pill in HTML (needs `macOSPrivateApi` for transparency, starts a WebKit process while the engine has every core busy, and the window activation of a tray app is harder to keep from stealing focus).
+**Why:** The CPU bench on GitHub's Intel runner reads a capture in about 10 s, and the first capture after the engine starts takes about 12 s on Apple Silicon too: with only the icon, it looks as if nothing happened. The native panel appears at once, costs nothing in memory when absent, and keeps the user's app focused, ready for the paste.
+**Trade-offs:** macOS only: Windows and Linux need their own pill in this phase (a layered window, a GTK popup or a portal-friendly equivalent), behind the same `pill::while_reading`. The cursor can be away from the selection after a window capture (Space then click) or a keyboard-cancelled drag; the pill is then beside the cursor anyway.
+**Revisit if:** Users find the pill distracting on fast Macs (raise the delay), or want progress for long multi-band captures.
+
+---

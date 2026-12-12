@@ -13,7 +13,9 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - [ ] Portable server builds for the remaining triples: `GGML_NATIVE=OFF` with an explicit CPU baseline per triple; real cross-compilation for `x86_64-apple-darwin`
 - [ ] Linux: pass the server's API key outside the command line (visible in `/proc`)
 - [ ] Intel Macs: one universal app (`universal-apple-darwin`, both slices of the app and of `llama-server`), CPU-only engine with an AVX2 baseline (Macs from 2013), signed and notarised with the Phase 2 secrets; `latest.json` serves `darwin-x86_64` too
-- [ ] Measure capture speed on Jérémy's 2019 Intel MacBook, then decide how a slow capture shows progress (the blinking icon alone may not be enough at 5–10 s)
+- [x] Measure capture speed on an Intel Mac (GitHub runner: 9.7 s), then decide how a slow capture shows progress: a pill beside the selection after 1 s (macOS done)
+- [ ] The reading pill on Windows and Linux
+- [ ] Try the universal app on Jérémy's 2019 Intel MacBook (needs his USB-C to HDMI adapter: the built-in screen is broken)
 - [ ] Decide the minimum macOS: 12 today (no recorded reason); 11 would add the 2013–2014 iMacs and MacBooks if the UI runs in their WebKit
 - [x] Every `llama-server` slice targets the app's minimum macOS (0.3.0's declared macOS 26: it would not start on macOS 12–15)
 - [ ] Settings window skins over the shared markup: Windows 11 Fluent (navigation on the left, one card per setting) and GNOME/Adwaita on Linux (view switcher in the header bar, boxed lists), per the canvas https://claude.ai/artifact/1mhV2nZEQV9xjS2U9HoAeJ (artboards C and E)
@@ -27,3 +29,4 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 ## Decisions Made This Phase
 - 2026-12-11 — User decision: Intel Macs stay in this phase (many likely users keep an old iMac or MacBook); tested on Jérémy's 2019 Intel MacBook. Order: Intel Mac first (tester at hand, mostly build work), then Windows, then Linux.
 - 2026-12-12 — CPU bench on GitHub's `macos-15-intel` runner (4 vCPU), x86_64 server built natively: 120/120 images, mean core CER 3.66% (gate 4.5%), GATE PASS, 9.69 s per image after a 2.95 s load (M1 Max CPU only: 3.39 s). Every category equal to or better than the spike.
+- 2026-12-12 — User decision: a slow capture shows a pill beside the selection ("Reading the text…" and a spinner) once reading passes 1 s; native AppKit panel on macOS (see DECISIONS.md).

@@ -25,9 +25,13 @@ tauri-plugin-updater = "2"
 # Local time for the app log; already in the dependency tree through Tauri.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
-# Hide the settings window's unused minimise and zoom buttons. Already in the tree through Tauri.
+# Hide the settings window's unused minimise and zoom buttons, and draw the reading pill. Already in the
+# tree through Tauri.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSButton", "NSControl", "NSView", "NSResponder"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSButton", "NSControl", "NSView", "NSResponder", "NSPanel", "NSVisualEffectView", "NSProgressIndicator", "NSTextField", "NSFont", "NSFontDescriptor", "NSColor", "NSScreen", "NSGraphics", "NSCell", "objc2-quartz-core"] }
 
 [dev-dependencies]
 sha2 = "0.10"

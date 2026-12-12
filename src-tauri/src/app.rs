@@ -24,6 +24,7 @@ use crate::download::Downloads;
 use crate::feedback::{self, feedback_actions};
 use crate::flow::{CaptureOutcome, Effects, run_capture};
 use crate::locale::{t, t_with};
+use crate::pill;
 use crate::settings::{self, Settings};
 use crate::tray::{self, TrayItems, id};
 use crate::updates::{self, Updates};
@@ -129,6 +130,10 @@ pub fn handle_args(app: &AppHandle, args: &[String]) {
         eprintln!("tibetan-screen-ocr: --capture received");
         start_capture(app);
     }
+    #[cfg(debug_assertions)]
+    if args.iter().any(|a| a == "--preview-pill") {
+        pill::preview(app);
+    }
 }
 
 /// Start a capture on a worker thread. One at a time: a request made while another runs is ignored.
@@ -171,9 +176,13 @@ fn capture_flow(app: &AppHandle) {
     let supervisor = app.state::<Supervisor>();
     let started = Instant::now();
     let mut selected = None;
+    let mut reading = None;
     let mut capture = || {
         let region = capture_region();
         selected = Some(Instant::now());
+        if matches!(region, Ok(Some(_))) {
+            reading = Some(pill::while_reading(app));
+        }
         region
     };
     let mut ocr = |png: &[u8]| {
@@ -193,6 +202,8 @@ fn capture_flow(app: &AppHandle) {
         },
         opts,
     );
+    // The pill goes before the notification and the sound announce the result.
+    drop(reading);
     let selected = selected.unwrap_or(started);
     applog::log(&applog::capture_message(
         &outcome,

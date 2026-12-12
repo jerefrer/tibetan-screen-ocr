@@ -7,6 +7,7 @@ mod download;
 mod feedback;
 mod flow;
 mod locale;
+mod pill;
 mod release_notes;
 mod settings;
 mod tray;
