@@ -5,7 +5,7 @@ Status: ACTIVE
 The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, built in CI for every target.
 
 ## Tasks
-- [ ] Windows capture via `ms-screenclip:` and clipboard sequence-number wait with a timeout
+- [ ] Windows capture through our own selection overlay over a frozen image of the screens (the Snipping Tool route was dropped: see DECISIONS.md, 2026-12-12)
 - [ ] Linux capture via the xdg-desktop-portal Screenshot portal, X11 fallbacks (gnome-screenshot, spectacle, maim)
 - [ ] Wayland shortcut via the GlobalShortcuts portal, or first-run instructions to bind `--capture`
 - [ ] CI: extend the Phase 2 release workflow with patched `llama-server` per remaining triple (CPU), Tauri bundles (Intel .dmg, NSIS, AppImage, .deb)
@@ -33,3 +33,4 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - 2026-12-12 — First Windows install (Jérémy's ThinkPad, Windows 10 22H2) quit right after starting: the tray menu's `Cmd+Q` accelerator is rejected on Windows. Fixed by keeping it on macOS only; the Windows test build now launches the app and fails if it is not still running 20 s later.
 - 2026-12-12 — User decision: a slow capture shows a pill beside the selection ("Reading the text…" and a spinner) once reading passes 1 s; native AppKit panel on macOS (see DECISIONS.md).
 - 2026-12-12 — 0.3.1 published as the first universal release: `.dmg` notarised and stapled, both slices of the app and of `llama-server` at minos 12.0, `latest.json` serving `darwin-aarch64` and `darwin-x86_64`. Jérémy updated from 0.3.0 and saw the reading pill.
+- 2026-12-12 — First tests by Jérémy. Windows 11 (UTM VM, x64 emulated on ARM): capture works through the Snipping Tool, 30–60 s for the first read and about 10 s after, but the tool shows its own toast and saves every capture to `Pictures\Screenshots`. Windows 10 ThinkPad: the Snipping Tool is broken there (Win+Shift+S itself only shows a busy cursor; the app logged a cancel after 8.6 s). User decision: our own selection overlay; models move to the local data folder. Also fixed from that feedback: a white tray icon on a dark taskbar, shortcuts shown as Ctrl+Alt+Shift+T with Windows wording, the output format as radio buttons.
