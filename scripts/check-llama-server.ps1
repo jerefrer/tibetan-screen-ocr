@@ -59,6 +59,10 @@ $loaded = Select-String -Path $log, "$log.out" -Pattern "loaded CPU backend from
   Select-Object -First 1
 if (-not $ok) {
   if ($p.HasExited) { "::error::the server exited with code 0x{0:X8}" -f $p.ExitCode } else { "::error::the server never became ready" }
+  # What Windows recorded about the crash: the faulting module and the exception code.
+  Get-WinEvent -FilterHashtable @{ LogName = "Application"; StartTime = (Get-Date).AddMinutes(-5) } `
+    -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -in "Application Error", "Windows Error Reporting" } |
+    Select-Object -First 3 | Format-List TimeCreated, ProviderName, Message
   exit 1
 }
 if (-not $text) { "::error::the server answered with no text"; exit 1 }

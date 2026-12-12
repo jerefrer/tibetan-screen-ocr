@@ -35,15 +35,24 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
-      # The same key as a future Windows release job would use, so its build is reused.
-      - name: Cache the llama.cpp build
-        uses: actions/cache@v4
+      # The same key as a future Windows release job would use, so its build is reused. Saved as soon as
+      # it is built, so a failure in a later step does not throw it away.
+      - name: Restore the llama.cpp build
+        id: llama-cache
+        uses: actions/cache/restore@v4
         with:
           path: build/llama.cpp
           key: llama-cpp-${{ runner.os }}-${{ hashFiles('third_party/llama.cpp/*', 'scripts/build-llama-server.sh') }}
 
       - name: Build the patched llama-server
         run: scripts/build-llama-server.sh x86_64-pc-windows-msvc
+
+      - name: Save the llama.cpp build
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/llama.cpp
+          key: ${{ steps.llama-cache.outputs.cache-primary-key }}
 
       # The server picks its CPU backend when it starts. Check that it answers here, and on older
       # processors emulated by Intel SDE: Sandy Bridge (AVX, no AVX2) and Nehalem (no AVX). A tiny public
@@ -62,6 +71,17 @@ jobs:
           7z x "-o$tmp" "$tmp\sde.tar" | Out-Null
           $sde = "$tmp\sde-external-$sdeVersion-win\sde.exe"
           $server = "src-tauri\binaries\llama-server-x86_64-pc-windows-msvc.exe"
+          Get-ChildItem src-tauri\binaries | Format-Table Name, Length
+          # The DLLs each file needs, from the MSVC tools.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
+            Where-Object { $_.FullName -like "*Hostx64\x64*" } | Select-Object -First 1
+          foreach ($f in Get-ChildItem src-tauri\binaries\*.exe, src-tauri\binaries\*.dll) {
+            "--- $($f.Name) needs"
+            & $dumpbin.FullName /nologo /dependents $f.FullName | Select-String "\.dll" | ForEach-Object { $_.Line.Trim() }
+          }
+          "--- --version"; & $server --version 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
+          "--- --list-devices"; & $server --list-devices 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
           $failed = $false
           scripts/check-llama-server.ps1 -Server $server -Model "$tmp\tiny.gguf" -Port 8091
           if ($LASTEXITCODE) { $failed = $true }
