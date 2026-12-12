@@ -4,6 +4,16 @@ Each version's section is its release notes: the release workflow copies it to t
 the app's update window (`scripts/release-notes.sh`). Write it before tagging; a tag without a section
 fails the release. Inside a section, use `###` headings, lists, `**bold**` and `` `code` ``.
 
+## [0.3.2] - 2026-12-12
+
+A fix for windows cut short on macOS 26.
+
+> **Still not ready for new installs.** The OCR model is a one-time download, and the place it downloads from is not published yet. On a Mac that does not already have the model, the first-run download fails. This release is for people who already have the app.
+
+### Fixed
+
+- **The update window no longer cuts off its buttons.** On macOS 26 the title bar covers the top of a window, and the update window, which shrinks to fit when there are no release notes, hid its "Install updates automatically" box and its button during a download or a check. The welcome and About windows had lost the same strip at the bottom; every window now shows all of its content.
+
 ## [0.3.1] - 2026-12-12
 
 The app now runs on Intel Macs too, and a slow capture shows that it is being read.

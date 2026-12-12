@@ -1,4 +1,4 @@
-import { closeWindow, invoke, listen, loadLocale, resizeWindow, revealWindow, t } from "./i18n";
+import { closeWindow, fitWindowToPage, invoke, listen, loadLocale, revealWindow, t } from "./i18n";
 
 type Span = { kind: "text" | "strong" | "code"; text: string };
 type Block =
@@ -29,7 +29,7 @@ const FULL_HEIGHT = 440;
 function fitWindow(withNotes: boolean): void {
   document.body.classList.toggle("compact", !withNotes);
   const height = withNotes ? FULL_HEIGHT : Math.ceil(document.body.getBoundingClientRect().height);
-  void resizeWindow(WIDTH, height);
+  void fitWindowToPage(WIDTH, height);
 }
 
 function setButton(id: string, action: Action): void {

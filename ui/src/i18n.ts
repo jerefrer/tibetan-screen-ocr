@@ -17,6 +17,8 @@ export interface TauriGlobal {
       show(): Promise<void>;
       setFocus(): Promise<void>;
       setSize(size: unknown): Promise<void>;
+      innerSize(): Promise<{ height: number }>;
+      scaleFactor(): Promise<number>;
     };
   };
   dpi: { LogicalSize: new (width: number, height: number) => unknown };
@@ -50,6 +52,27 @@ export const closeWindow = (): Promise<void> => window.__TAURI__.window.getCurre
 /// Resize this window's content area, in points.
 export const resizeWindow = (width: number, height: number): Promise<void> =>
   window.__TAURI__.window.getCurrentWindow().setSize(new window.__TAURI__.dpi.LogicalSize(width, height));
+
+/// The window's content area, and how much of its top the title bar covers: macOS 26 lays the title bar
+/// over the content area (32 points), so the page gets less than the size `windows.rs` gave the window.
+async function contentAndCovered(): Promise<{ content: number; covered: number }> {
+  const w = window.__TAURI__.window.getCurrentWindow();
+  const content = (await w.innerSize()).height / (await w.scaleFactor());
+  return { content, covered: Math.max(0, Math.round(content - window.innerHeight)) };
+}
+
+/// Resize this window so the page gets `height` points, whatever the title bar covers.
+export async function fitWindowToPage(width: number, height: number): Promise<void> {
+  const { covered } = await contentAndCovered();
+  await resizeWindow(width, height + covered);
+}
+
+/// Grow this window by what the title bar covers, so the page gets the height `windows.rs` gave the
+/// window. Call once, before `revealWindow`, in a window that is never resized otherwise.
+export async function clearTitleBar(): Promise<void> {
+  const { content, covered } = await contentAndCovered();
+  if (covered > 0) await resizeWindow(window.innerWidth, content + covered);
+}
 
 let strings: Record<string, string> = {};
 

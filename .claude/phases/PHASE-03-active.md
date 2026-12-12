@@ -12,7 +12,7 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - [ ] CI: bench gate on CPU
 - [ ] Portable server builds for the remaining triples: `GGML_NATIVE=OFF` with an explicit CPU baseline per triple; real cross-compilation for `x86_64-apple-darwin`
 - [ ] Linux: pass the server's API key outside the command line (visible in `/proc`)
-- [ ] Intel Macs: one universal app (`universal-apple-darwin`, both slices of the app and of `llama-server`), CPU-only engine with an AVX2 baseline (Macs from 2013), signed and notarised with the Phase 2 secrets; `latest.json` serves `darwin-x86_64` too
+- [x] Intel Macs: one universal app (`universal-apple-darwin`, both slices of the app and of `llama-server`), CPU-only engine with an AVX2 baseline (Macs from 2013), signed and notarised with the Phase 2 secrets; `latest.json` serves `darwin-x86_64` too
 - [x] Measure capture speed on an Intel Mac (GitHub runner: 9.7 s), then decide how a slow capture shows progress: a pill beside the selection after 1 s (macOS done)
 - [ ] The reading pill on Windows and Linux
 - [ ] Try the universal app on Jérémy's 2019 Intel MacBook (needs his USB-C to HDMI adapter: the built-in screen is broken)
@@ -30,3 +30,4 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - 2026-12-11 — User decision: Intel Macs stay in this phase (many likely users keep an old iMac or MacBook); tested on Jérémy's 2019 Intel MacBook. Order: Intel Mac first (tester at hand, mostly build work), then Windows, then Linux.
 - 2026-12-12 — CPU bench on GitHub's `macos-15-intel` runner (4 vCPU), x86_64 server built natively: 120/120 images, mean core CER 3.66% (gate 4.5%), GATE PASS, 9.69 s per image after a 2.95 s load (M1 Max CPU only: 3.39 s). Every category equal to or better than the spike.
 - 2026-12-12 — User decision: a slow capture shows a pill beside the selection ("Reading the text…" and a spinner) once reading passes 1 s; native AppKit panel on macOS (see DECISIONS.md).
+- 2026-12-12 — 0.3.1 published as the first universal release: `.dmg` notarised and stapled, both slices of the app and of `llama-server` at minos 12.0, `latest.json` serving `darwin-aarch64` and `darwin-x86_64`. Jérémy updated from 0.3.0 and saw the reading pill.
