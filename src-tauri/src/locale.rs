@@ -6,8 +6,23 @@ use std::sync::OnceLock;
 fn strings() -> &'static HashMap<String, String> {
     static STRINGS: OnceLock<HashMap<String, String>> = OnceLock::new();
     STRINGS.get_or_init(|| {
-        serde_json::from_str(include_str!("../../ui/locales/en.json")).expect("ui/locales/en.json is valid")
+        let raw = serde_json::from_str(include_str!("../../ui/locales/en.json")).expect("ui/locales/en.json is valid");
+        for_os(raw, std::env::consts::OS)
     })
+}
+
+/// The strings for `os` (`std::env::consts::OS`): a `key#os` entry replaces `key` there, and no `#` key is
+/// left. The plain key holds the macOS wording, which names Mac keys, menus and settings.
+fn for_os(raw: HashMap<String, String>, os: &str) -> HashMap<String, String> {
+    let (variants, mut strings): (HashMap<_, _>, HashMap<_, _>) = raw.into_iter().partition(|(k, _)| k.contains('#'));
+    for (key, value) in variants {
+        if let Some((base, variant_os)) = key.split_once('#')
+            && variant_os == os
+        {
+            strings.insert(base.to_string(), value);
+        }
+    }
+    strings
 }
 
 /// Every string, as the JSON object the web windows read.
@@ -75,6 +90,37 @@ mod tests {
         "error.screencapture_run",
         "error.screencapture_failed",
     ];
+
+    fn raw(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn should_use_the_os_variant_when_one_exists_for_this_os() {
+        let s = for_os(raw(&[("hint", "with ⌘"), ("hint#windows", "with Ctrl")]), "windows");
+        assert_eq!(s.get("hint").map(String::as_str), Some("with Ctrl"));
+    }
+
+    #[test]
+    fn should_keep_the_plain_string_when_the_variant_is_for_another_os() {
+        let s = for_os(raw(&[("hint", "with ⌘"), ("hint#windows", "with Ctrl")]), "macos");
+        assert_eq!(s.get("hint").map(String::as_str), Some("with ⌘"));
+    }
+
+    #[test]
+    fn should_drop_every_variant_key_when_strings_are_resolved() {
+        let s = for_os(raw(&[("a", "1"), ("a#windows", "2"), ("a#linux", "3")]), "linux");
+        assert_eq!(s.len(), 1);
+    }
+
+    #[test]
+    fn should_give_every_variant_a_plain_string_to_replace() {
+        let raw: HashMap<String, String> = serde_json::from_str(include_str!("../../ui/locales/en.json")).unwrap();
+        for key in raw.keys().filter(|k| k.contains('#')) {
+            let base = key.split('#').next().unwrap();
+            assert!(raw.contains_key(base), "{key} has no plain {base}");
+        }
+    }
 
     #[test]
     fn should_return_key_when_translation_missing() {

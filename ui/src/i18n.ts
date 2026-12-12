@@ -97,9 +97,13 @@ export function formatBytes(n: number): string {
   return `${Math.round(n / 1e6)} MB`;
 }
 
-/// Show the accelerator ("Command+Alt+T") with Mac symbols.
+/// Whether this window runs on macOS, whose shortcuts are shown with symbols.
+export const isMac = navigator.userAgent.includes("Mac");
+
+/// Show the accelerator ("CommandOrControl+Alt+T") as this OS shows shortcuts: "⌘⌥T" on macOS, "Ctrl+Alt+T"
+/// elsewhere, where Command is the Windows key.
 export function prettyShortcut(accel: string): string {
-  const symbols: Record<string, string> = {
+  const mac: Record<string, string> = {
     CommandOrControl: "⌘",
     Command: "⌘",
     Cmd: "⌘",
@@ -110,8 +114,17 @@ export function prettyShortcut(accel: string): string {
     Option: "⌥",
     Shift: "⇧",
   };
+  const pc: Record<string, string> = {
+    CommandOrControl: "Ctrl",
+    Control: "Ctrl",
+    Command: "Win",
+    Cmd: "Win",
+    Super: "Win",
+    Option: "Alt",
+  };
+  const names = isMac ? mac : pc;
   return accel
     .split("+")
-    .map((p) => symbols[p] ?? p)
-    .join("");
+    .map((p) => names[p] ?? p)
+    .join(isMac ? "" : "+");
 }
