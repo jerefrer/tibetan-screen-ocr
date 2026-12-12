@@ -53,13 +53,25 @@ export const closeWindow = (): Promise<void> => window.__TAURI__.window.getCurre
 export const resizeWindow = (width: number, height: number): Promise<void> =>
   window.__TAURI__.window.getCurrentWindow().setSize(new window.__TAURI__.dpi.LogicalSize(width, height));
 
-/// Resize this window so the page gets `height` points. The page can get less than the window's content
-/// area: macOS 26 lays the title bar over its top (32 points), so that strip is measured and added.
-export async function fitWindowToPage(width: number, height: number): Promise<void> {
+/// The window's content area, and how much of its top the title bar covers: macOS 26 lays the title bar
+/// over the content area (32 points), so the page gets less than the size `windows.rs` gave the window.
+async function contentAndCovered(): Promise<{ content: number; covered: number }> {
   const w = window.__TAURI__.window.getCurrentWindow();
   const content = (await w.innerSize()).height / (await w.scaleFactor());
-  const covered = Math.max(0, Math.round(content - window.innerHeight));
+  return { content, covered: Math.max(0, Math.round(content - window.innerHeight)) };
+}
+
+/// Resize this window so the page gets `height` points, whatever the title bar covers.
+export async function fitWindowToPage(width: number, height: number): Promise<void> {
+  const { covered } = await contentAndCovered();
   await resizeWindow(width, height + covered);
+}
+
+/// Grow this window by what the title bar covers, so the page gets the height `windows.rs` gave the
+/// window. Call once, before `revealWindow`, in a window that is never resized otherwise.
+export async function clearTitleBar(): Promise<void> {
+  const { content, covered } = await contentAndCovered();
+  if (covered > 0) await resizeWindow(window.innerWidth, content + covered);
 }
 
 let strings: Record<string, string> = {};

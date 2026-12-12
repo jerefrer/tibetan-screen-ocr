@@ -1,4 +1,4 @@
-import { closeWindow, formatBytes, invoke, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
+import { clearTitleBar, closeWindow, formatBytes, invoke, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
 
 interface Progress {
   downloaded: number;
@@ -101,6 +101,7 @@ async function main(): Promise<void> {
   $("close").addEventListener("click", () => void closeWindow());
 
   await pollScreenRecording();
+  await clearTitleBar();
   await revealWindow();
   setInterval(() => void pollScreenRecording(), 1500);
 }
