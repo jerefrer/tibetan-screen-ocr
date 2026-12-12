@@ -274,3 +274,21 @@
 **Revisit if:** Users find the pill distracting on fast Macs (raise the delay), or want progress for long multi-band captures.
 
 ---
+
+## 2026-12-12 — Models in the local data folder
+**Chosen:** User decision to keep models in `dirs::data_local_dir()` (`%LOCALAPPDATA%` on Windows) rather than `dirs::data_dir()` (`%APPDATA%`, which roams). Settings and custom sounds stay in the roaming folder. No code moves existing models: the only Windows installs are Jérémy's two test machines, moved by hand.
+**Alternatives:** Keep `%APPDATA%`; move the folder at startup.
+**Why:** A roaming profile copies `%APPDATA%` between PCs at every sign-in, which a 1.1 GB model must not ride along with. On macOS and Linux the two folders are the same, so nothing changes there.
+**Trade-offs:** A pre-release Windows install loses its model until it is moved or downloaded again.
+**Revisit if:** Never, unless the model becomes small.
+
+---
+
+## 2026-12-12 — Our own selection overlay on Windows
+**Chosen:** User decision to draw the region selection ourselves on Windows instead of opening the Snipping Tool (`ms-screenclip:`). My calls: a native Win32 window, not a webview, spanning the virtual screen; the screens are captured first and shown frozen and dimmed, the selection at full brightness; Esc or a right click cancels; the crop comes from the frozen capture, so nothing goes through the clipboard.
+**Alternatives:** Keep the Snipping Tool and ask users to turn off its auto-save; a Tauri webview overlay.
+**Why:** The Snipping Tool is broken or missing on some PCs (Jérémy's Windows 10 ThinkPad: Win+Shift+S itself does nothing), shows its own "Screenshot copied" toast, saves every capture to `Pictures\Screenshots` by default, and replaces the clipboard with an image. A webview overlay would take a noticeable moment to appear and complicates spanning monitors with different scales.
+**Trade-offs:** More code we own (capture, drawing, multi-monitor, DPI); no live content under the selection, since the screens are frozen.
+**Revisit if:** Windows offers a selection API that returns pixels to the caller without the toast or the saved file.
+
+---

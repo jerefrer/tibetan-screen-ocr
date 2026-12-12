@@ -53,9 +53,11 @@ struct Active {
     version: String,
 }
 
-/// `<platform data dir>/tibetan-screen-ocr/models`.
+/// `<platform local data dir>/tibetan-screen-ocr/models`. The local one, because on Windows the other
+/// (`%APPDATA%`) roams: a company network may copy it from PC to PC at every sign-in, and the model is
+/// over a gigabyte. Elsewhere both are the same folder.
 pub fn models_root() -> PathBuf {
-    dirs::data_dir()
+    dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join(APP_DIR)
         .join("models")
