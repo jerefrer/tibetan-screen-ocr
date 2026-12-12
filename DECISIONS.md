@@ -292,3 +292,12 @@
 **Revisit if:** Windows offers a selection API that returns pixels to the caller without the toast or the saved file.
 
 ---
+
+## 2026-12-12 — One CPU backend per processor generation on Windows
+**Chosen:** User decision for the approach upstream llama.cpp uses in its own Windows builds: `GGML_BACKEND_DL` with `GGML_CPU_ALL_VARIANTS`, so the server loads, at start, the CPU backend DLL that suits the PC (plain x86-64, SSE4.2, Sandy Bridge, Haswell, the AVX-512 generations, Alder Lake). My calls: MSVC rather than upstream's clang (the toolchain already in use; it skips only the Ivy Bridge, Piledriver, Zen 4 and Cooper Lake variants, whose PCs fall back to the one below); the C++ runtime stays linked into every DLL; OpenMP off, since MSVC's needs `vcomp140.dll`; the DLLs ship next to the sidecar through `tauri.windows.conf.json`. CI runs the server on a tiny public model natively and under Intel SDE as a Sandy Bridge and a Nehalem.
+**Alternatives:** Keep one Haswell-baseline binary (fails on older PCs); ship two servers, Haswell and a no-AVX fallback, chosen by the app (fewer files, but 2011–2013 PCs would get the slowest one).
+**Why:** The Haswell baseline, right for Intel Macs, crashed on Jérémy's Windows 10 ThinkPad with `0xc000001d` (illegal instruction): many Windows PCs still in use predate AVX2. Per-generation backends cover every x86-64 PC and give newer ones their best code.
+**Trade-offs:** About a dozen DLLs in the install folder instead of one exe; a longer llama.cpp build in CI; each DLL carries its own copy of the C++ runtime, which is safe only because ggml and llama talk across DLLs through C APIs.
+**Revisit if:** A crash points at memory crossing DLLs (switch to the shared runtime shipped app-local), or the Windows bench shows the thread pool slower than OpenMP.
+
+---

@@ -87,12 +87,16 @@ case "$triple" in
   x86_64-apple-darwin)
     cmake_args+=(-DCMAKE_OSX_ARCHITECTURES=x86_64 -DGGML_METAL=OFF -DGGML_SSE42=ON -DGGML_AVX=ON
       -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON) ;;
-  # Windows PCs run on the CPU, with the same baseline as Intel Macs (Haswell, 2013, and later). The C++
-  # runtime is linked in: the server must not need a Visual C++ redistributable the PC may lack.
+  # Windows PCs run on the CPU, and many still in use predate AVX2: one CPU backend is built per
+  # processor generation (from plain x86-64 to AVX-512) as a DLL, and the server loads the best one the
+  # PC can run. That needs shared libraries, so llama.dll, ggml*.dll and mtmd.dll ship next to the exe.
+  # The C++ runtime is linked into each of them: the server must not need a Visual C++ redistributable
+  # the PC may lack. OpenMP is off for the same reason (MSVC's needs vcomp140.dll); ggml's own thread
+  # pool takes its place.
   x86_64-pc-windows-msvc)
-    cmake_args+=(-DGGML_METAL=OFF -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON
-      -DGGML_F16C=ON -DGGML_BMI2=ON -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
-      -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded) ;;
+    cmake_args=("${cmake_args[@]/-DBUILD_SHARED_LIBS=OFF/-DBUILD_SHARED_LIBS=ON}")
+    cmake_args+=(-DGGML_METAL=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_OPENMP=OFF
+      -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded) ;;
   *) cmake_args+=(-DGGML_METAL=OFF) ;;
 esac
 
@@ -118,7 +122,7 @@ case "$triple" in
     ;;
   *windows*)
     # DLL names are plain text in the import table.
-    if grep -a -i -o -E '(vcruntime|msvcp)[0-9_]*\.dll' "$built" | sort -u | grep .; then
+    if grep -a -i -o -E '(vcruntime|msvcp|vcomp)[0-9_]*\.dll' "$built" "$(dirname "$built")"/*.dll | sort -u | grep .; then
       echo "error: llama-server needs the Visual C++ runtime DLLs above" >&2
       exit 1
     fi
@@ -127,3 +131,10 @@ esac
 
 cp "$built" "$out_dir/llama-server-$triple$exe"
 echo "Built $out_dir/llama-server-$triple$exe"
+case "$triple" in
+  *windows*)
+    # tauri.windows.conf.json bundles these next to the sidecar, where Windows and ggml look for them.
+    cp "$(dirname "$built")"/*.dll "$out_dir/"
+    echo "with $(cd "$(dirname "$built")" && echo *.dll)"
+    ;;
+esac
