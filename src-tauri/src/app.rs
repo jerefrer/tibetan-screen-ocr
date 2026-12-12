@@ -260,7 +260,17 @@ fn new_supervisor(app: &AppHandle, idle: Option<Duration>) -> Supervisor {
     .with_events(Arc::new(|e| applog::log(&applog::engine_message(&e))))
 }
 
+/// Put panics in the app log too: a release build on Windows has no console, so stderr shows nothing.
+fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        applog::log(&format!("app: panicked: {info}"));
+        default(info);
+    }));
+}
+
 pub fn run(args: Vec<String>) -> ExitCode {
+    log_panics();
     let first_args = args.clone();
     let shortcuts = tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, _shortcut, event| {
@@ -348,6 +358,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             updates::announce_unattended_update(&handle);
             updates::spawn_checks(handle.clone());
             updates::spawn_unattended_installs(handle.clone());
+            applog::log("app: ready");
             Ok(())
         })
         .build(tauri::generate_context!());
@@ -355,6 +366,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
         Ok(app) => app,
         Err(e) => {
             eprintln!("tibetan-screen-ocr: {e}");
+            applog::log(&format!("app: cannot start: {e}"));
             return ExitCode::FAILURE;
         }
     };
