@@ -107,6 +107,34 @@ jobs:
             }
           }
           "--- CPU backend probe"; pwsh -NoProfile -Command $probe 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
+          # Ask ggml.dll itself: the directory scan llama-server relies on, then one backend by path (not silent).
+          $probe2 = {
+            Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class G {
+            [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)]
+            public static extern IntPtr LoadLibraryExW(string path, IntPtr file, uint flags);
+            [DllImport("kernel32", CharSet = CharSet.Ansi)]
+            public static extern IntPtr GetProcAddress(IntPtr module, string name);
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void LoadAllFrom([MarshalAs(UnmanagedType.LPStr)] string dir);
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate IntPtr Load([MarshalAs(UnmanagedType.LPStr)] string path);
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate UIntPtr Count();
+          }
+          "@
+            $bin = (Resolve-Path src-tauri\binaries).Path
+            $h = [G]::LoadLibraryExW("$bin\ggml.dll", [IntPtr]::Zero, 8)
+            "ggml.dll handle $h, error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+            $m = [Runtime.InteropServices.Marshal]
+            $count = $m::GetDelegateForFunctionPointer([G]::GetProcAddress($h, "ggml_backend_dev_count"), [G+Count])
+            $from = $m::GetDelegateForFunctionPointer([G]::GetProcAddress($h, "ggml_backend_load_all_from_path"), [G+LoadAllFrom])
+            $load = $m::GetDelegateForFunctionPointer([G]::GetProcAddress($h, "ggml_backend_load"), [G+Load])
+            "devices at start: $($count.Invoke())"
+            $from.Invoke("$bin\")
+            "devices after load_all_from_path: $($count.Invoke())"
+            $reg = $load.Invoke("$bin\ggml-cpu-x64.dll")
+            "ggml_backend_load(x64) returned $reg; devices: $($count.Invoke())"
+          }
+          "--- ggml probe"; pwsh -NoProfile -Command $probe2 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
           "--- --version"; & $server --version 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
           "--- --list-devices"; & $server --list-devices 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
           $failed = $false
