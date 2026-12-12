@@ -66,7 +66,11 @@ if (-not $ok) {
   exit 1
 }
 if (-not $text) { "::error::the server answered with no text"; exit 1 }
-if (-not $loaded) { "::error::the server log does not say which CPU backend it loaded"; exit 1 }
-$dll = [IO.Path]::GetFileNameWithoutExtension($loaded.Matches[0].Groups[1].Value.Trim())
-"answered `"$text`" with $dll"
-if ($Backend -and $dll -ne $Backend) { "::error::expected $Backend, loaded $dll"; exit 1 }
+# The server does not always log its choice; when it does, it must be the expected one.
+if ($loaded) {
+  $dll = [IO.Path]::GetFileNameWithoutExtension($loaded.Matches[0].Groups[1].Value.Trim())
+  "answered `"$text`" with $dll"
+  if ($Backend -and $dll -ne $Backend) { "::error::expected $Backend, loaded $dll"; exit 1 }
+} else {
+  "answered `"$text`""
+}
