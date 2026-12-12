@@ -1,7 +1,7 @@
 # Tibetan Screen OCR
 
-Select a region of the screen, get the Tibetan text in it, offline. A macOS menu bar app (Apple Silicon,
-macOS 12 or later): press the shortcut, drag over Tibetan text, and the recognised text is on the
+Select a region of the screen, get the Tibetan text in it, offline. A macOS menu bar app (Apple Silicon
+and Intel, macOS 12 or later): press the shortcut, drag over Tibetan text, and the recognised text is on the
 clipboard. It also has a command line that reads image files. Design:
 `docs/superpowers/specs/2026-12-11-screen-ocr-tool-design.md`.
 
@@ -45,7 +45,8 @@ server log; the tray's "Open log folder" opens that folder. It never logs the re
 ## Releasing
 
 CI (`.github/workflows/ci.yml`) checks formatting, clippy, tests and the bench scorer on every push to `main`
-and every pull request. A release is built by `.github/workflows/release.yml` for Apple Silicon only:
+and every pull request. A release is built by `.github/workflows/release.yml` as one universal app (Apple
+Silicon and Intel; Intel Macs read on the CPU, about 10 s a capture):
 
 1. One-off: run `scripts/set-release-secrets.sh <cert.p12> <AuthKey_XXXX.p8> <key-id> <issuer-id>` to set
    the eight repository secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
