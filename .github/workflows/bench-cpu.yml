@@ -10,6 +10,14 @@ on:
         type: choice
         options: [all, intel-mac, windows]
         default: all
+      trial_mmproj:
+        description: Optional mmproj in the model repo, outside the manifest, benched after the manifest's (path in the repo)
+        type: string
+        default: ""
+      trial_sha256:
+        description: The trial mmproj's SHA-256
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -99,3 +107,26 @@ jobs:
             sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
           bench/run.sh | tee "$RUNNER_TEMP/score.txt"
           sed 's/^/    /' "$RUNNER_TEMP/score.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      # Same machine, same build, right after the manifest's run: the two speeds compare fairly.
+      - name: Run the bench with the trial mmproj
+        if: inputs.trial_mmproj != ''
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          REPO: https://huggingface.co/frerejeremy/tibetan-ocr-GGUF/resolve/main
+          TRIAL: ${{ inputs.trial_mmproj }}
+          TRIAL_SHA256: ${{ inputs.trial_sha256 }}
+          TSO_GPU_LAYERS: "0"
+        run: |
+          set -euo pipefail
+          if [ -z "$TRIAL_SHA256" ]; then
+            echo "::error::trial_sha256 is required with trial_mmproj"
+            exit 1
+          fi
+          name="$(basename "$TRIAL")"
+          curl -fsSL --retry 3 -H "Authorization: Bearer $HF_TOKEN" -o "spike/gguf/$name" "$REPO/$TRIAL"
+          sum="$(command -v sha256sum || echo 'shasum -a 256')"
+          (cd spike/gguf && echo "$TRIAL_SHA256  $name" | $sum -c)
+          echo "#### Trial mmproj: $name" >> "$GITHUB_STEP_SUMMARY"
+          BENCH_MMPROJ="spike/gguf/$name" bench/run.sh | tee "$RUNNER_TEMP/trial.txt"
+          sed 's/^/    /' "$RUNNER_TEMP/trial.txt" >> "$GITHUB_STEP_SUMMARY"
