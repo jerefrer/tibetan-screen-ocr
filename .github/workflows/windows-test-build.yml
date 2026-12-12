@@ -53,3 +53,36 @@ jobs:
           name: tibetan-screen-ocr-windows-installer
           path: target/release/bundle/nsis/*.exe
           if-no-files-found: error
+
+      # The app must still be running a while after it starts, with no model (first-run window) and with
+      # one (tray only). Placeholder files are enough: the engine only starts on the first capture.
+      - name: Check that the app stays up
+        shell: pwsh
+        run: |
+          $exe = "target\release\tibetan-screen-ocr.exe"
+          $models = "$env:APPDATA\tibetan-screen-ocr\models"
+          $log = "$env:LOCALAPPDATA\tibetan-screen-ocr\app.log"
+          $failed = $false
+          foreach ($case in "no model", "model") {
+            if ($case -eq "model") {
+              New-Item -ItemType Directory -Force $models | Out-Null
+              Set-Content "$models\placeholder-Q4_K_M.gguf" "x"
+              Set-Content "$models\placeholder-mmproj-f16.gguf" "x"
+            }
+            $p = Start-Process -FilePath $exe -PassThru `
+              -RedirectStandardOutput "smoke-out.txt" -RedirectStandardError "smoke-err.txt"
+            Start-Sleep -Seconds 20
+            if ($p.HasExited) {
+              "::error::$case`: the app exited with code 0x{0:X8}" -f $p.ExitCode
+              $failed = $true
+            } else {
+              "$case`: still running after 20 s"
+              Stop-Process -Id $p.Id -Force
+              Start-Sleep -Seconds 2
+            }
+            "--- stderr"; Get-Content "smoke-err.txt" -ErrorAction SilentlyContinue
+          }
+          "--- app.log"; Get-Content $log -ErrorAction SilentlyContinue
+          Get-WinEvent -FilterHashtable @{LogName = "Application"; Level = 2; StartTime = (Get-Date).AddMinutes(-5)} `
+            -ErrorAction SilentlyContinue | Format-List TimeCreated, ProviderName, Message
+          if ($failed) { exit 1 }
