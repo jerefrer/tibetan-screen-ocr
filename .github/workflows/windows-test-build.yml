@@ -135,6 +135,16 @@ jobs:
             "ggml_backend_load(x64) returned $reg; devices: $($count.Invoke())"
           }
           "--- ggml probe"; pwsh -NoProfile -Command $probe2 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
+          # Run the server on the tiny model under the Windows debugger: where it stops, and what it printed.
+          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+          "--- cdb present: $(Test-Path $cdb)"
+          $job = Start-Job -ScriptBlock {
+            param($cdb, $server, $model)
+            ".lastevent`n.ecxr`nkn 60`n!analyze -v`nq`n" | & $cdb -g -G -lines $server -m $model --port 8099 -c 256 -t 2 2>&1
+          } -ArgumentList $cdb, (Resolve-Path $server).Path, "$tmp\tiny.gguf"
+          if (-not (Wait-Job $job -Timeout 120)) { "--- still running after 120 s (no crash)"; Stop-Job $job }
+          "--- cdb output"; Receive-Job $job | Select-Object -Last 250
+          Get-Process | Where-Object { $_.Path -eq (Resolve-Path $server).Path } | Stop-Process -Force
           "--- --version"; & $server --version 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
           "--- --list-devices"; & $server --list-devices 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
           $failed = $false
