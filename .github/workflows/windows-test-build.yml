@@ -80,6 +80,33 @@ jobs:
             "--- $($f.Name) needs"
             & $dumpbin.FullName /nologo /dependents $f.FullName | Select-String "\.dll" | ForEach-Object { $_.Line.Trim() }
           }
+          "--- ggml-cpu-x64.dll exports"
+          & $dumpbin.FullName /nologo /exports src-tauri\binaries\ggml-cpu-x64.dll | Select-String "ggml_backend" | ForEach-Object { $_.Line.Trim() }
+          # Load each CPU backend as ggml does and ask for its score, in a child process in case one crashes.
+          $probe = {
+            Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class Dl {
+            [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)]
+            public static extern IntPtr LoadLibraryExW(string path, IntPtr file, uint flags);
+            [DllImport("kernel32", CharSet = CharSet.Ansi)]
+            public static extern IntPtr GetProcAddress(IntPtr module, string name);
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int Score();
+          }
+          "@
+            foreach ($f in Get-ChildItem src-tauri\binaries\ggml-cpu-*.dll) {
+              $h = [Dl]::LoadLibraryExW($f.FullName, [IntPtr]::Zero, 8)
+              if ($h -eq [IntPtr]::Zero) {
+                "$($f.Name): load failed, error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+                continue
+              }
+              $fn = [Dl]::GetProcAddress($h, "ggml_backend_score")
+              if ($fn -eq [IntPtr]::Zero) { "$($f.Name): no ggml_backend_score"; continue }
+              $score = [Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($fn, [Dl+Score]).Invoke()
+              "$($f.Name): score $score"
+            }
+          }
+          "--- CPU backend probe"; pwsh -NoProfile -Command $probe 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
           "--- --version"; & $server --version 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
           "--- --list-devices"; & $server --list-devices 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
           $failed = $false
