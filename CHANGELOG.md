@@ -4,6 +4,21 @@ Each version's section is its release notes: the release workflow copies it to t
 the app's update window (`scripts/release-notes.sh`). Write it before tagging; a tag without a section
 fails the release. Inside a section, use `###` headings, lists, `**bold**` and `` `code` ``.
 
+## [0.3.1] - 2026-12-12
+
+The app now runs on Intel Macs too, and a slow capture shows that it is being read.
+
+> **Still not ready for new installs.** The OCR model is a one-time download, and the place it downloads from is not published yet. On a Mac that does not already have the model, the first-run download fails. This release is for people who already have the app.
+
+### What's new
+
+- **Intel Macs.** The app is now universal: the same download runs on Apple Silicon and on Intel Macs from 2013 on, with macOS 12 or later. On an Intel Mac the text is read by the processor, in about 10 seconds a capture.
+- **"Reading the text…"** When reading takes more than a second (the first capture after the engine starts, and every capture on an Intel Mac), a small pill beside the selection shows that it is under way. It goes away when the text is on the clipboard. It never takes the focus from the app you are working in.
+
+### Fixed
+
+- The text engine in 0.2.0 and 0.3.0 required macOS 26: on macOS 12 to 15 it could not start, and captures failed. It now runs on macOS 12 and later.
+
 ## [0.3.0] - 2026-12-11
 
 Updates now come with a window that shows what changed, and the app can install them on its own.
