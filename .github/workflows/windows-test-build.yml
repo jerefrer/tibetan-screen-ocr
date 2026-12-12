@@ -77,79 +77,24 @@ jobs:
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
             Where-Object { $_.FullName -like "*Hostx64\x64*" } | Select-Object -First 1
           foreach ($f in Get-ChildItem src-tauri\binaries\*.exe, src-tauri\binaries\*.dll) {
-            "--- $($f.Name) needs"
-            & $dumpbin.FullName /nologo /dependents $f.FullName | Select-String "\.dll" | ForEach-Object { $_.Line.Trim() }
+            $needs = & $dumpbin.FullName /nologo /dependents $f.FullName | Select-String "^\s+\S+\.dll$" |
+              ForEach-Object { $_.Line.Trim() }
+            "$($f.Name): $($needs -join ', ')"
           }
-          "--- ggml-cpu-x64.dll exports"
-          & $dumpbin.FullName /nologo /exports src-tauri\binaries\ggml-cpu-x64.dll | Select-String "ggml_backend" | ForEach-Object { $_.Line.Trim() }
-          # Load each CPU backend as ggml does and ask for its score, in a child process in case one crashes.
-          $probe = {
-            Add-Type @"
-          using System; using System.Runtime.InteropServices;
-          public static class Dl {
-            [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)]
-            public static extern IntPtr LoadLibraryExW(string path, IntPtr file, uint flags);
-            [DllImport("kernel32", CharSet = CharSet.Ansi)]
-            public static extern IntPtr GetProcAddress(IntPtr module, string name);
-            [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int Score();
-          }
-          "@
-            foreach ($f in Get-ChildItem src-tauri\binaries\ggml-cpu-*.dll) {
-              $h = [Dl]::LoadLibraryExW($f.FullName, [IntPtr]::Zero, 8)
-              if ($h -eq [IntPtr]::Zero) {
-                "$($f.Name): load failed, error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
-                continue
-              }
-              $fn = [Dl]::GetProcAddress($h, "ggml_backend_score")
-              if ($fn -eq [IntPtr]::Zero) { "$($f.Name): no ggml_backend_score"; continue }
-              $score = [Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($fn, [Dl+Score]).Invoke()
-              "$($f.Name): score $score"
-            }
-          }
-          "--- CPU backend probe"; pwsh -NoProfile -Command $probe 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
-          # Ask ggml.dll itself: the directory scan llama-server relies on, then one backend by path (not silent).
-          $probe2 = {
-            Add-Type @"
-          using System; using System.Runtime.InteropServices;
-          public static class G {
-            [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)]
-            public static extern IntPtr LoadLibraryExW(string path, IntPtr file, uint flags);
-            [DllImport("kernel32", CharSet = CharSet.Ansi)]
-            public static extern IntPtr GetProcAddress(IntPtr module, string name);
-            [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void LoadAllFrom([MarshalAs(UnmanagedType.LPStr)] string dir);
-            [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate IntPtr Load([MarshalAs(UnmanagedType.LPStr)] string path);
-            [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate UIntPtr Count();
-          }
-          "@
-            $bin = (Resolve-Path src-tauri\binaries).Path
-            $h = [G]::LoadLibraryExW("$bin\ggml.dll", [IntPtr]::Zero, 8)
-            "ggml.dll handle $h, error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
-            $m = [Runtime.InteropServices.Marshal]
-            $count = $m::GetDelegateForFunctionPointer([G]::GetProcAddress($h, "ggml_backend_dev_count"), [G+Count])
-            $from = $m::GetDelegateForFunctionPointer([G]::GetProcAddress($h, "ggml_backend_load_all_from_path"), [G+LoadAllFrom])
-            $load = $m::GetDelegateForFunctionPointer([G]::GetProcAddress($h, "ggml_backend_load"), [G+Load])
-            "devices at start: $($count.Invoke())"
-            $from.Invoke("$bin\")
-            "devices after load_all_from_path: $($count.Invoke())"
-            $reg = $load.Invoke("$bin\ggml-cpu-x64.dll")
-            "ggml_backend_load(x64) returned $reg; devices: $($count.Invoke())"
-          }
-          "--- ggml probe"; pwsh -NoProfile -Command $probe2 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
-          # Run the server on the tiny model under the Windows debugger: where it stops, and what it printed.
-          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
-          "--- cdb present: $(Test-Path $cdb)"
-          $job = Start-Job -ScriptBlock {
-            param($cdb, $server, $model)
-            ".lastevent`n.ecxr`nkn 60`n!analyze -v`nq`n" | & $cdb -g -G -lines $server -m $model --port 8099 -c 256 -t 2 2>&1
-          } -ArgumentList $cdb, (Resolve-Path $server).Path, "$tmp\tiny.gguf"
-          if (-not (Wait-Job $job -Timeout 120)) { "--- still running after 120 s (no crash)"; Stop-Job $job }
-          "--- cdb output"; Receive-Job $job | Select-Object -Last 250
-          Get-Process | Where-Object { $_.Path -eq (Resolve-Path $server).Path } | Stop-Process -Force
-          "--- --version"; & $server --version 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
-          "--- --list-devices"; & $server --list-devices 2>&1; "exit code 0x{0:X8}" -f $LASTEXITCODE
           $failed = $false
           scripts/check-llama-server.ps1 -Server $server -Model "$tmp\tiny.gguf" -Port 8091
-          if ($LASTEXITCODE) { $failed = $true }
+          if ($LASTEXITCODE) {
+            $failed = $true
+            # Where it stopped, from the Windows debugger.
+            $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+            $job = Start-Job -ScriptBlock {
+              param($cdb, $server, $model)
+              ".lastevent`nkn 60`n!analyze -v`nq`n" | & $cdb -g -G $server -m $model --port 8099 -c 256 -t 2 2>&1
+            } -ArgumentList $cdb, (Resolve-Path $server).Path, "$tmp\tiny.gguf"
+            if (-not (Wait-Job $job -Timeout 120)) { "--- no crash under cdb within 120 s"; Stop-Job $job }
+            "--- cdb"; Receive-Job $job | Select-Object -Last 150
+            Get-Process | Where-Object { $_.Path -eq (Resolve-Path $server).Path } | Stop-Process -Force
+          }
           scripts/check-llama-server.ps1 -Server $server -Model "$tmp\tiny.gguf" -Port 8092 `
             -Sde $sde -Cpu "-snb" -Backend "ggml-cpu-sandybridge"
           if ($LASTEXITCODE) { $failed = $true }
