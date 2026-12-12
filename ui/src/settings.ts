@@ -289,6 +289,10 @@ function wireControls(): void {
   wireChipKeys($("success-sounds"));
   wireChipKeys($("failure-sounds"));
   const picker = $<HTMLInputElement>("sound-file");
+  // The formats this OS's player plays (WAV only on Windows).
+  void invoke<string[]>("importable_sound_formats").then((formats) => {
+    picker.accept = formats.map((f) => `.${f}`).join(",");
+  });
   picker.addEventListener("change", () => {
     const file = picker.files?.[0];
     picker.value = "";

@@ -229,17 +229,18 @@ pub fn screen_recording_status() -> bool {
     has_screen_recording()
 }
 
-/// Register the app in the Screen Recording list, then open that pane of System Settings.
+/// Register the app in the Screen Recording list, then open that pane of System Settings. Windows has no
+/// such permission: nothing to open.
 #[tauri::command]
 pub fn open_screen_recording_settings() -> Result<(), String> {
     if !has_screen_recording() {
         request_screen_recording();
     }
-    std::process::Command::new("open")
-        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    if cfg!(target_os = "macos") {
+        crate::open::open("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+    } else {
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -265,11 +266,13 @@ pub fn licences() -> Licences {
 /// Open the project page in the default browser. The URL is fixed here: the window passes none.
 #[tauri::command]
 pub fn open_repository() -> Result<(), String> {
-    std::process::Command::new("open")
-        .arg("https://github.com/jerefrer/tibetan-screen-ocr")
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    crate::open::open("https://github.com/jerefrer/tibetan-screen-ocr")
+}
+
+/// The file extensions the settings window lets the user import as a sound on this OS.
+#[tauri::command]
+pub fn importable_sound_formats() -> &'static [&'static str] {
+    custom_sounds::IMPORTABLE
 }
 
 /// The sounds the settings window offers, besides "None".
@@ -296,7 +299,7 @@ pub fn add_custom_sound(request: tauri::ipc::Request<'_>) -> Result<Sound, Strin
         feedback::custom_sounds_dir(),
         &name,
         bytes,
-        custom_sounds::afinfo_duration,
+        custom_sounds::sound_duration,
     );
     match result {
         Ok(file) => {
@@ -327,7 +330,8 @@ fn body_bytes(body: &tauri::ipc::InvokeBody) -> Option<std::borrow::Cow<'_, [u8]
 /// What the settings window shows for a refused import.
 fn import_message(e: &ImportError) -> String {
     match e {
-        ImportError::UnsupportedFormat => t("sound.import_format"),
+        ImportError::UnsupportedFormat if cfg!(target_os = "macos") => t("sound.import_format"),
+        ImportError::UnsupportedFormat => t("sound.import_format_wav"),
         ImportError::TooLarge => t("sound.import_too_large"),
         ImportError::TooLong { seconds } => t_with("sound.import_too_long", &[("seconds", &format!("{seconds:.1}"))]),
         ImportError::NotAudio => t("sound.import_not_audio"),

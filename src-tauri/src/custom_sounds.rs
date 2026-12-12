@@ -8,8 +8,14 @@ use std::path::{Path, PathBuf};
 
 /// The prefix of a custom sound's id, followed by its file name.
 pub const CUSTOM_PREFIX: &str = "custom:";
-/// The formats `afplay` plays that a user is likely to have.
+/// The formats a custom sound's file name may have.
 pub const EXTENSIONS: [&str; 6] = ["aif", "aiff", "caf", "m4a", "mp3", "wav"];
+/// The formats imported on this OS: those its player plays (`afplay` on macOS; `PlaySound` on Windows,
+/// WAV only).
+#[cfg(target_os = "macos")]
+pub const IMPORTABLE: &[&str] = &EXTENSIONS;
+#[cfg(not(target_os = "macos"))]
+pub const IMPORTABLE: &[&str] = &["wav"];
 /// Longest sound accepted, in seconds: feedback, not music.
 pub const MAX_SECONDS: f64 = 5.0;
 /// Largest file accepted. Five seconds of uncompressed 48 kHz stereo is under 1 MB; this leaves room for
@@ -99,7 +105,48 @@ fn free_file_name(dir: &Path, file: &str) -> String {
         .expect("an unbounded range always finds a free name")
 }
 
+/// The duration of a PCM WAV file in seconds, from its header: the `data` chunk's size over the `fmt `
+/// chunk's byte rate. `None` for anything else.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub fn parse_wav_duration(bytes: &[u8]) -> Option<f64> {
+    if bytes.get(0..4)? != b"RIFF" || bytes.get(8..12)? != b"WAVE" {
+        return None;
+    }
+    let u32_at = |at: usize| -> Option<u32> { Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?)) };
+    let (mut byte_rate, mut data) = (None, None);
+    let mut at = 12;
+    while at + 8 <= bytes.len() {
+        let size = u32_at(at + 4)? as usize;
+        match bytes.get(at..at + 4)? {
+            b"fmt " => byte_rate = Some(u32_at(at + 16)?),
+            b"data" => data = Some(size),
+            _ => {}
+        }
+        // Chunks are padded to an even size.
+        at = at.checked_add(8 + size + (size & 1))?;
+    }
+    match (byte_rate?, data?) {
+        (0, _) => None,
+        (rate, size) => Some(size as f64 / f64::from(rate)),
+    }
+}
+
+/// The duration of an audio file in seconds, read the way this OS's player would; an error for a file it
+/// cannot read.
+pub fn sound_duration(path: &Path) -> Result<f64, String> {
+    #[cfg(target_os = "macos")]
+    {
+        afinfo_duration(path)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+        parse_wav_duration(&bytes).ok_or_else(|| "not a WAV file".to_string())
+    }
+}
+
 /// The duration in `afinfo`'s output ("estimated duration: 0.188188 sec").
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn parse_afinfo_duration(output: &str) -> Option<f64> {
     output.lines().find_map(|line| {
         let rest = line.trim().strip_prefix("estimated duration:")?;
@@ -108,6 +155,7 @@ pub fn parse_afinfo_duration(output: &str) -> Option<f64> {
 }
 
 /// The duration of an audio file in seconds, read by macOS's `afinfo`; an error for a file it cannot read.
+#[cfg(target_os = "macos")]
 pub fn afinfo_duration(path: &Path) -> Result<f64, String> {
     let out = std::process::Command::new("/usr/bin/afinfo")
         .arg(path)
@@ -129,6 +177,9 @@ pub fn import(
     duration: impl Fn(&Path) -> Result<f64, String>,
 ) -> Result<String, ImportError> {
     let file = safe_file_name(original)?;
+    if !IMPORTABLE.contains(&file.rsplit_once('.').map_or("", |(_, e)| e)) {
+        return Err(ImportError::UnsupportedFormat);
+    }
     if bytes.len() > MAX_BYTES {
         return Err(ImportError::TooLarge);
     }
@@ -285,7 +336,7 @@ mod tests {
     fn should_refuse_and_leave_nothing_behind_when_the_sound_is_too_long_or_not_audio() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
-            import(dir.path(), "long.mp3", b"x", ok_duration(6.5)),
+            import(dir.path(), "long.wav", b"x", ok_duration(6.5)),
             Err(ImportError::TooLong { seconds: 6.5 })
         );
         assert_eq!(
@@ -328,6 +379,34 @@ mod tests {
         assert!(remove(dir.path(), "custom:ding.wav").is_ok());
         assert!(remove(dir.path(), "custom:../ding.wav").is_err());
         assert!(remove(dir.path(), "app:pop").is_err());
+    }
+
+    #[test]
+    fn should_read_the_duration_from_a_wav_header() {
+        let drop = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("sounds/drop4.wav")).unwrap();
+        // 54488 data bytes at 192000 bytes per second (48 kHz, stereo, 16 bits), after a LIST chunk.
+        let seconds = parse_wav_duration(&drop).unwrap();
+        assert!((seconds - 54488.0 / 192000.0).abs() < 1e-9, "{seconds}");
+    }
+
+    #[test]
+    fn should_find_no_wav_duration_when_header_is_wrong_or_cut() {
+        let drop = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("sounds/drop4.wav")).unwrap();
+        assert_eq!(parse_wav_duration(b"not a sound"), None);
+        assert_eq!(parse_wav_duration(&drop[..20]), None);
+        let mut no_rate = drop.clone();
+        no_rate[28..32].copy_from_slice(&0u32.to_le_bytes());
+        assert_eq!(parse_wav_duration(&no_rate), None);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn should_refuse_formats_the_player_cannot_play_when_not_on_macos() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            import(dir.path(), "ding.m4a", b"x", ok_duration(0.4)),
+            Err(ImportError::UnsupportedFormat)
+        );
     }
 
     #[test]

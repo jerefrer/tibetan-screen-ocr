@@ -252,7 +252,7 @@ fn on_menu(app: &AppHandle, menu_id: &str) {
         }
         id::OPEN_LOGS => {
             if let Some(dir) = log_path().parent() {
-                let _ = std::process::Command::new("open").arg(dir).spawn();
+                let _ = crate::open::open(dir);
             }
         }
         id::ABOUT => windows::open(app, Window::About),

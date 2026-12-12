@@ -11,7 +11,7 @@ use ocr_core::engine::{Engine, EngineConfig, ModelFiles, locate_server};
 use ocr_core::models::{models_root, resolve_model_dir};
 use ocr_core::supervisor::{EngineState, Supervisor};
 use ocr_core::text::OutputOptions;
-use tauri::{ActivationPolicy, AppHandle, Emitter, Manager, RunEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -306,6 +306,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::licences,
             commands::open_repository,
             commands::list_sounds,
+            commands::importable_sound_formats,
             commands::preview_sound,
             commands::add_custom_sound,
             commands::remove_custom_sound,
@@ -315,7 +316,9 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::set_auto_install,
         ])
         .setup(move |app| {
-            app.set_activation_policy(ActivationPolicy::Accessory);
+            // No Dock icon: the app lives in the menu bar.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let handle = app.handle().clone();
             applog::log(&format!("app: started, version {}", handle.package_info().version));
             feedback::set_app_sounds_dir(app.path().resource_dir()?.join("sounds"));

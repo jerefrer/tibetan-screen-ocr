@@ -58,6 +58,7 @@ mod tests {
         "sound.deny",
         "sound.buzz",
         "sound.import_format",
+        "sound.import_format_wav",
         "sound.import_too_large",
         "sound.import_too_long",
         "sound.import_not_audio",

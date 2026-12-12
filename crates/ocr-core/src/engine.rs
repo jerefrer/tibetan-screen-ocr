@@ -226,6 +226,13 @@ pub fn server_command(cfg: &EngineConfig, port: u16, api_key: &str) -> Command {
     if let Some(app_dir) = cfg.log_path.parent() {
         cmd.env(if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" }, app_dir);
     }
+    // A console program started by a GUI app would open a console window of its own.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
     cmd
 }
 

@@ -4622,6 +4622,7 @@ dependencies = [
 name = "tibetan-screen-ocr"
 version = "0.3.2"
 dependencies = [
+ "arboard",
  "chrono",
  "core-graphics",
  "image",
@@ -4642,6 +4643,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
