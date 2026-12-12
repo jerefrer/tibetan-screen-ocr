@@ -139,6 +139,20 @@ pub fn handle_args(app: &AppHandle, args: &[String]) {
     if args.iter().any(|a| a == "--check-updates") {
         updates::check_now(app.clone());
     }
+    // Open a window by its label, to look at it while developing.
+    #[cfg(debug_assertions)]
+    if let Some(label) = args.iter().position(|a| a == "--open").and_then(|i| args.get(i + 1)) {
+        let which = match label.as_str() {
+            "first-run" => Some(Window::FirstRun),
+            "settings" => Some(Window::Settings),
+            "about" => Some(Window::About),
+            "update" => Some(Window::Update),
+            _ => None,
+        };
+        if let Some(which) = which {
+            windows::open(app, which);
+        }
+    }
 }
 
 /// Start a capture on a worker thread. One at a time: a request made while another runs is ignored.
