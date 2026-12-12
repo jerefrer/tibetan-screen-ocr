@@ -4620,7 +4620,7 @@ dependencies = [
 
 [[package]]
 name = "tibetan-screen-ocr"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "chrono",
  "core-graphics",
