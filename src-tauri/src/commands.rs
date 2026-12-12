@@ -403,7 +403,16 @@ mod tests {
 
     #[test]
     fn should_treat_equivalent_accelerators_as_the_same_shortcut() {
-        assert!(same_shortcut("CommandOrControl+Alt+Shift+T", "Command+Alt+Shift+T"));
+        // CommandOrControl is Command on macOS, Control elsewhere.
+        let primary = if cfg!(target_os = "macos") {
+            "Command"
+        } else {
+            "Control"
+        };
+        assert!(same_shortcut(
+            "CommandOrControl+Alt+Shift+T",
+            &format!("{primary}+Alt+Shift+T")
+        ));
         assert!(same_shortcut("Shift+Alt+Command+T", "command+alt+shift+t"));
         assert!(!same_shortcut("Command+Alt+T", "Command+Alt+Shift+T"));
         assert!(!same_shortcut("Command+Alt+T", "Command+Alt+Y"));
