@@ -55,8 +55,8 @@ jobs:
           $tmp = $env:RUNNER_TEMP
           Invoke-WebRequest "https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf" `
             -OutFile "$tmp\tiny.gguf"
-          $sdeVersion = "9.33.0-2024-01-07"
-          Invoke-WebRequest "https://downloadmirror.intel.com/813591/sde-external-$sdeVersion-win.tar.xz" `
+          $sdeVersion = "10.13.1-2026-07-28"
+          Invoke-WebRequest "https://downloadmirror.intel.com/924984/sde-external-$sdeVersion-win.tar.xz" `
             -OutFile "$tmp\sde.tar.xz"
           7z x "-o$tmp" "$tmp\sde.tar.xz" | Out-Null
           7z x "-o$tmp" "$tmp\sde.tar" | Out-Null
