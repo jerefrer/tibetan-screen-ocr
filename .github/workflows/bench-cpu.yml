@@ -1,7 +1,7 @@
 name: CPU bench
 
 # The OCR quality gate and its speed with the engine on the CPU, on machines the developers do not have:
-# Intel Macs for now, Windows and Linux next. Run by hand from the Actions tab (or `gh workflow run`).
+# Intel Macs and Windows PCs for now, Linux next. Run by hand from the Actions tab (or `gh workflow run`).
 on:
   workflow_dispatch:
 
@@ -16,7 +16,13 @@ jobs:
         include:
           - runner: macos-15-intel
             triple: x86_64-apple-darwin
+          - runner: windows-latest
+            triple: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
+    # Git Bash on Windows, so every step runs the same script everywhere.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -60,13 +66,21 @@ jobs:
           mkdir -p spike/gguf
           fetch() { curl -fsSL --retry 3 -H "Authorization: Bearer $HF_TOKEN" -o "$2" "$REPO/$1"; }
           fetch manifest.json "$RUNNER_TEMP/manifest.json"
-          python3 - "$RUNNER_TEMP/manifest.json" > "$RUNNER_TEMP/files.txt" <<'PY'
+          # Windows runners have `python`, not always `python3`; the list is written with LF line ends.
+          python="$(command -v python3 || command -v python)"
+          "$python" - "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/files.txt" <<'PY'
           import json, sys
-          for f in json.load(open(sys.argv[1]))["files"]:
-              print(f"{f['sha256']}  {f['name']}")  # shasum -c wants two spaces
+          with open(sys.argv[2], "w", newline="\n") as out:
+              for f in json.load(open(sys.argv[1]))["files"]:
+                  out.write(f"{f['sha256']}  {f['name']}\n")  # the checksum tools want two spaces
           PY
           while read -r _ name; do fetch "$name" "spike/gguf/$name"; done < "$RUNNER_TEMP/files.txt"
-          (cd spike/gguf && shasum -a 256 -c "$RUNNER_TEMP/files.txt")
+          cd spike/gguf
+          if command -v sha256sum > /dev/null; then
+            sha256sum -c "$RUNNER_TEMP/files.txt"
+          else
+            shasum -a 256 -c "$RUNNER_TEMP/files.txt"
+          fi
 
       - name: Run the bench on the CPU
         env:
@@ -74,6 +88,9 @@ jobs:
         run: |
           set -o pipefail
           echo "### ${{ matrix.runner }} (${{ matrix.triple }}), CPU only" >> "$GITHUB_STEP_SUMMARY"
-          sysctl -n machdep.cpu.brand_string hw.ncpu 2>/dev/null | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+          # shellcheck disable=SC2016 # PowerShell's own variable, not the shell's
+          { sysctl -n machdep.cpu.brand_string hw.ncpu 2>/dev/null ||
+            powershell -NoProfile -Command '(Get-CimInstance Win32_Processor).Name; $env:NUMBER_OF_PROCESSORS'; } |
+            sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
           bench/run.sh | tee "$RUNNER_TEMP/score.txt"
           sed 's/^/    /' "$RUNNER_TEMP/score.txt" >> "$GITHUB_STEP_SUMMARY"

@@ -87,6 +87,12 @@ case "$triple" in
   x86_64-apple-darwin)
     cmake_args+=(-DCMAKE_OSX_ARCHITECTURES=x86_64 -DGGML_METAL=OFF -DGGML_SSE42=ON -DGGML_AVX=ON
       -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON) ;;
+  # Windows PCs run on the CPU, with the same baseline as Intel Macs (Haswell, 2013, and later). The C++
+  # runtime is linked in: the server must not need a Visual C++ redistributable the PC may lack.
+  x86_64-pc-windows-msvc)
+    cmake_args+=(-DGGML_METAL=OFF -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON
+      -DGGML_F16C=ON -DGGML_BMI2=ON -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
+      -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded) ;;
   *) cmake_args+=(-DGGML_METAL=OFF) ;;
 esac
 
@@ -107,6 +113,13 @@ case "$triple" in
     if [ -n "$stray" ]; then
       echo "error: llama-server links against non-system libraries:" >&2
       echo "$stray" >&2
+      exit 1
+    fi
+    ;;
+  *windows*)
+    # DLL names are plain text in the import table.
+    if grep -a -i -o -E '(vcruntime|msvcp)[0-9_]*\.dll' "$built" | sort -u | grep .; then
+      echo "error: llama-server needs the Visual C++ runtime DLLs above" >&2
       exit 1
     fi
     ;;

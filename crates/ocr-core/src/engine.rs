@@ -236,6 +236,45 @@ pub fn server_command(cfg: &EngineConfig, port: u16, api_key: &str) -> Command {
     cmd
 }
 
+/// Windows has no parent-death signal, and the patched server's parent watch is Unix-only: put the server
+/// in a job object that kills its processes when closed. Its one handle is never closed, so the system
+/// closes it when this process ends, however it ends.
+#[cfg(windows)]
+fn end_with_this_process(child: &Child) {
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::OnceLock;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
+    };
+    // The job's handle, as an address: one job for every server this process starts.
+    static JOB: OnceLock<usize> = OnceLock::new();
+    let job = *JOB.get_or_init(|| {
+        // SAFETY: an unnamed job with default security, and a zeroed limits structure with one flag set.
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return 0;
+            }
+            let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&raw const limits).cast(),
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            job as usize
+        }
+    });
+    if job != 0 {
+        // SAFETY: both handles are live: the job's is never closed, the child's is held by `child`.
+        unsafe {
+            AssignProcessToJobObject(job as _, child.as_raw_handle() as _);
+        }
+    }
+}
+
 /// Request body for `/completion`, with the decoding settings the spike validated.
 pub fn completion_body(media_marker: &str, png: &[u8]) -> Value {
     json!({
@@ -328,6 +367,8 @@ impl Engine {
             .stderr(log)
             .spawn()
             .map_err(EngineError::Spawn)?;
+        #[cfg(windows)]
+        end_with_this_process(&child);
         if let Ok(mut live) = LIVE_SERVERS.lock() {
             live.push(child.id());
         }

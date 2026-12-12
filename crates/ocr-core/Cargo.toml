@@ -19,6 +19,10 @@ thiserror = "2"
 sha2 = "0.10"
 ureq = { version = "3", default-features = false, features = ["json", "rustls"] }
 
+# A job object that ends llama-server with the app. Already in the tree through other dependencies.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
+
 [dev-dependencies]
 tempfile = "3"
 unicode-normalization = "0.1"
