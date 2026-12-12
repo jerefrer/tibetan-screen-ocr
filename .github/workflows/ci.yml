@@ -55,6 +55,42 @@ jobs:
       - name: Test the bench scorer
         run: python3 -m unittest bench/test_score.py
 
+  # Windows x86_64: the app must build, lint clean and pass its tests there too.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build the UI
+        shell: bash
+        run: |
+          npm ci
+          npm run build:ui
+
+      # tauri-build fails when the externalBin file is missing; an empty file is enough for checks and tests.
+      - name: Create a placeholder sidecar
+        shell: bash
+        run: |
+          mkdir -p src-tauri/binaries
+          touch src-tauri/binaries/llama-server-x86_64-pc-windows-msvc.exe
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
   # A release runs on a tag, and a tag reads the caches saved on main, not those saved by other tags.
   # Building llama-server here, once per pinned llama.cpp, spares each release about 25 minutes.
   # The cache key must stay identical to the one in release.yml.
