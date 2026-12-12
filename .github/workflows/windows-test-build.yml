@@ -45,6 +45,34 @@ jobs:
       - name: Build the patched llama-server
         run: scripts/build-llama-server.sh x86_64-pc-windows-msvc
 
+      # The server picks its CPU backend when it starts. Check that it answers here, and on older
+      # processors emulated by Intel SDE: Sandy Bridge (AVX, no AVX2) and Nehalem (no AVX). A tiny public
+      # model runs the whole path; the OCR model stays private.
+      - name: Check the server on older processors
+        shell: pwsh
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          $tmp = $env:RUNNER_TEMP
+          Invoke-WebRequest "https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf" `
+            -OutFile "$tmp\tiny.gguf"
+          $sdeVersion = "9.33.0-2024-01-07"
+          Invoke-WebRequest "https://downloadmirror.intel.com/813591/sde-external-$sdeVersion-win.tar.xz" `
+            -OutFile "$tmp\sde.tar.xz"
+          7z x "-o$tmp" "$tmp\sde.tar.xz" | Out-Null
+          7z x "-o$tmp" "$tmp\sde.tar" | Out-Null
+          $sde = "$tmp\sde-external-$sdeVersion-win\sde.exe"
+          $server = "src-tauri\binaries\llama-server-x86_64-pc-windows-msvc.exe"
+          $failed = $false
+          scripts/check-llama-server.ps1 -Server $server -Model "$tmp\tiny.gguf" -Port 8091
+          if ($LASTEXITCODE) { $failed = $true }
+          scripts/check-llama-server.ps1 -Server $server -Model "$tmp\tiny.gguf" -Port 8092 `
+            -Sde $sde -Cpu "-snb" -Backend "ggml-cpu-sandybridge"
+          if ($LASTEXITCODE) { $failed = $true }
+          scripts/check-llama-server.ps1 -Server $server -Model "$tmp\tiny.gguf" -Port 8093 `
+            -Sde $sde -Cpu "-nhm" -Backend "ggml-cpu-sse42"
+          if ($LASTEXITCODE) { $failed = $true }
+          if ($failed) { exit 1 }
+
       - name: Build the installer
         run: npx tauri build --ci --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
@@ -54,13 +82,23 @@ jobs:
           path: target/release/bundle/nsis/*.exe
           if-no-files-found: error
 
+      # Installed as a user would, the server and its DLLs must sit side by side and run.
+      - name: Install the app and check its server
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem target\release\bundle\nsis\*.exe | Select-Object -First 1
+          Start-Process -FilePath $installer.FullName -ArgumentList "/S", "/D=C:\tso" -Wait
+          Get-ChildItem C:\tso | Format-Table Name, Length
+          scripts/check-llama-server.ps1 -Server C:\tso\llama-server.exe -Model "$env:RUNNER_TEMP\tiny.gguf" -Port 8094
+          if ($LASTEXITCODE) { exit 1 }
+
       # The app must still be running a while after it starts, with no model (first-run window) and with
       # one (tray only). Placeholder files are enough: the engine only starts on the first capture.
       - name: Check that the app stays up
         shell: pwsh
         run: |
-          $exe = "target\release\tibetan-screen-ocr.exe"
-          $models = "$env:APPDATA\tibetan-screen-ocr\models"
+          $exe = "C:\tso\tibetan-screen-ocr.exe"
+          $models = "$env:LOCALAPPDATA\tibetan-screen-ocr\models"
           $log = "$env:LOCALAPPDATA\tibetan-screen-ocr\app.log"
           $failed = $false
           foreach ($case in "no model", "model") {
