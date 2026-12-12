@@ -4,6 +4,12 @@ name: CPU bench
 # Intel Macs and Windows PCs for now, Linux next. Run by hand from the Actions tab (or `gh workflow run`).
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Which machines to bench
+        type: choice
+        options: [all, intel-mac, windows]
+        default: all
 
 permissions:
   contents: read
@@ -13,11 +19,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-15-intel
-            triple: x86_64-apple-darwin
-          - runner: windows-latest
-            triple: x86_64-pc-windows-msvc
+        include: ${{ fromJSON(
+          inputs.target == 'intel-mac' && '[{"runner":"macos-15-intel","triple":"x86_64-apple-darwin"}]' ||
+          inputs.target == 'windows' && '[{"runner":"windows-latest","triple":"x86_64-pc-windows-msvc"}]' ||
+          '[{"runner":"macos-15-intel","triple":"x86_64-apple-darwin"},{"runner":"windows-latest","triple":"x86_64-pc-windows-msvc"}]') }}
     runs-on: ${{ matrix.runner }}
     # Git Bash on Windows, so every step runs the same script everywhere.
     defaults:
