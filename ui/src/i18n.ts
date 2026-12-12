@@ -17,6 +17,8 @@ export interface TauriGlobal {
       show(): Promise<void>;
       setFocus(): Promise<void>;
       setSize(size: unknown): Promise<void>;
+      innerSize(): Promise<{ height: number }>;
+      scaleFactor(): Promise<number>;
     };
   };
   dpi: { LogicalSize: new (width: number, height: number) => unknown };
@@ -50,6 +52,15 @@ export const closeWindow = (): Promise<void> => window.__TAURI__.window.getCurre
 /// Resize this window's content area, in points.
 export const resizeWindow = (width: number, height: number): Promise<void> =>
   window.__TAURI__.window.getCurrentWindow().setSize(new window.__TAURI__.dpi.LogicalSize(width, height));
+
+/// Resize this window so the page gets `height` points. The page can get less than the window's content
+/// area: macOS 26 lays the title bar over its top (32 points), so that strip is measured and added.
+export async function fitWindowToPage(width: number, height: number): Promise<void> {
+  const w = window.__TAURI__.window.getCurrentWindow();
+  const content = (await w.innerSize()).height / (await w.scaleFactor());
+  const covered = Math.max(0, Math.round(content - window.innerHeight));
+  await resizeWindow(width, height + covered);
+}
 
 let strings: Record<string, string> = {};
 
