@@ -26,3 +26,4 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 
 ## Decisions Made This Phase
 - 2026-12-11 — User decision: Intel Macs stay in this phase (many likely users keep an old iMac or MacBook); tested on Jérémy's 2019 Intel MacBook. Order: Intel Mac first (tester at hand, mostly build work), then Windows, then Linux.
+- 2026-12-12 — CPU bench on GitHub's `macos-15-intel` runner (4 vCPU), x86_64 server built natively: 120/120 images, mean core CER 3.66% (gate 4.5%), GATE PASS, 9.69 s per image after a 2.95 s load (M1 Max CPU only: 3.39 s). Every category equal to or better than the spike.
