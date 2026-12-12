@@ -24,6 +24,17 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # The app binary embeds the built UI (tauri.conf.json's frontendDist), even for the ocr command.
+      - name: Build the UI
+        run: |
+          npm ci
+          npm run build:ui
+
       # Not the release's cache: this server is built natively on the bench machine.
       - name: Cache the llama.cpp build
         uses: actions/cache@v4
@@ -52,7 +63,7 @@ jobs:
           python3 - "$RUNNER_TEMP/manifest.json" > "$RUNNER_TEMP/files.txt" <<'PY'
           import json, sys
           for f in json.load(open(sys.argv[1]))["files"]:
-              print(f["sha256"], f["name"])
+              print(f"{f['sha256']}  {f['name']}")  # shasum -c wants two spaces
           PY
           while read -r _ name; do fetch "$name" "spike/gguf/$name"; done < "$RUNNER_TEMP/files.txt"
           (cd spike/gguf && shasum -a 256 -c "$RUNNER_TEMP/files.txt")
