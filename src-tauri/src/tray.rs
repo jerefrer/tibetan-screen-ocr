@@ -191,10 +191,23 @@ pub fn build_menu(
         )?)
         .item(&MenuItem::with_id(app, id::ABOUT, t("tray.about"), true, None::<&str>)?)
         .item(&PredefinedMenuItem::separator(app)?)
-        .item(&MenuItem::with_id(app, id::QUIT, t("tray.quit"), true, Some("Cmd+Q"))?)
+        .item(&MenuItem::with_id(
+            app,
+            id::QUIT,
+            t("tray.quit"),
+            true,
+            QUIT_ACCELERATOR,
+        )?)
         .build()?;
     Ok((menu, items))
 }
+
+/// ⌘Q beside Quit, as every Mac menu shows it. Windows rejects a Command modifier, which stopped the
+/// app from starting there, and its tray menus show no shortcuts anyway.
+#[cfg(target_os = "macos")]
+const QUIT_ACCELERATOR: Option<&str> = Some("Cmd+Q");
+#[cfg(not(target_os = "macos"))]
+const QUIT_ACCELERATOR: Option<&str> = None;
 
 /// The menu itself, kept so an item can be added to it once an update is ready.
 struct TrayMenu(Menu<tauri::Wry>);
