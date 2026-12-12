@@ -70,7 +70,6 @@ jobs:
           7z x "-o$tmp" "$tmp\sde.tar.xz" | Out-Null
           7z x "-o$tmp" "$tmp\sde.tar" | Out-Null
           $sde = "$tmp\sde-external-$sdeVersion-win\sde.exe"
-          "--- SDE chip check options"; & $sde -long-help 2>&1 | Select-String -Pattern "chip|image" -Context 0,3
           $server = "src-tauri\binaries\llama-server-x86_64-pc-windows-msvc.exe"
           Get-ChildItem src-tauri\binaries | Format-Table Name, Length
           # The DLLs each file needs, from the MSVC tools.

@@ -1,6 +1,8 @@
 # Start a Windows llama-server on a tiny model, ask it for a few tokens, and check which CPU backend it
 # loaded. With -Sde, the server runs under Intel's Software Development Emulator, which hides the CPU
-# features the emulated processor lacks: that is how CI checks the builds for older PCs.
+# features the emulated processor lacks: that is how CI checks the builds for older PCs. Only llama.cpp's
+# own files are checked: the Visual C++ runtime picks its fast paths from what Windows reports about the
+# real processor, which SDE does not change, so it would be flagged although it is right on a real PC.
 #
 # Usage: scripts/check-llama-server.ps1 -Server <llama-server.exe> -Model <tiny.gguf> -Port <n>
 #          [-Sde <sde.exe> -Cpu <sde cpu flag, e.g. -snb>] [-Backend <expected DLL name, e.g. ggml-cpu-sandybridge>]
@@ -19,7 +21,10 @@ $Server = (Resolve-Path $Server).Path
 $log = Join-Path $env:RUNNER_TEMP "llama-server-$Port.log"
 $serverArgs = @("-m", $Model, "--host", "127.0.0.1", "--port", "$Port", "-c", "256", "-t", "2")
 if ($Sde) {
-  $p = Start-Process -FilePath $Sde -ArgumentList (@($Cpu, "--", $Server) + $serverArgs) -PassThru `
+  $checked = @($Server) + (Get-ChildItem (Split-Path $Server) -Filter *.dll |
+    Where-Object { $_.Name -match '^(ggml|llama|mtmd)' } | ForEach-Object { $_.FullName })
+  $sdeArgs = @($Cpu) + ($checked | ForEach-Object { "-chip_check_image", $_ })
+  $p = Start-Process -FilePath $Sde -ArgumentList ($sdeArgs + @("--", $Server) + $serverArgs) -PassThru `
     -RedirectStandardError $log -RedirectStandardOutput "$log.out"
 } else {
   $p = Start-Process -FilePath $Server -ArgumentList $serverArgs -PassThru `
