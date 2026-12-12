@@ -134,6 +134,11 @@ pub fn handle_args(app: &AppHandle, args: &[String]) {
     if args.iter().any(|a| a == "--preview-pill") {
         pill::preview(app);
     }
+    // What "Check for updates…" in the menu does, to look at the update window while developing.
+    #[cfg(debug_assertions)]
+    if args.iter().any(|a| a == "--check-updates") {
+        updates::check_now(app.clone());
+    }
 }
 
 /// Start a capture on a worker thread. One at a time: a request made while another runs is ignored.
