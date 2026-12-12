@@ -37,6 +37,7 @@
   "error.server": "{detail} (server log: {log})",
   "error.screencapture_run": "Cannot run screencapture: {detail}",
   "error.screencapture_failed": "screencapture failed ({status})",
+  "error.overlay": "Cannot show the selection: {detail}",
   "first_run.title": "Welcome to Tibetan Screen OCR",
   "settings.title": "Tibetan Screen OCR Settings",
   "common.close": "Close",

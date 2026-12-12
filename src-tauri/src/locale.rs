@@ -89,6 +89,7 @@ mod tests {
         "error.server",
         "error.screencapture_run",
         "error.screencapture_failed",
+        "error.overlay",
     ];
 
     fn raw(pairs: &[(&str, &str)]) -> HashMap<String, String> {

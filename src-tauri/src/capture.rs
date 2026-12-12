@@ -1,12 +1,12 @@
-//! Screen capture: the user selects a region with the system's own tool, and the app gets its pixels.
+//! Screen capture: the user selects a region of the screen, and the app gets its pixels.
 //!
-//! - macOS: `screencapture -i`, behind the Screen Recording permission.
-//! - Windows: the snipping overlay (`ms-screenclip:`), which puts the selection on the clipboard.
+//! - macOS: the system's own tool, `screencapture -i`, behind the Screen Recording permission.
+//! - Windows: our own overlay over a frozen image of the screens (see `select` and `windows`).
 
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg_attr(not(windows), allow(dead_code))]
-mod snip;
+#[cfg(any(windows, test))]
+mod select;
 #[cfg(windows)]
 mod windows;
 
