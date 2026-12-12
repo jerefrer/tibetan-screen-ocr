@@ -153,7 +153,7 @@ async function removeSound(id: string): Promise<void> {
 function show(s: Settings): void {
   $<HTMLInputElement>("shortcut").value = prettyShortcut(s.shortcut);
   $<HTMLSelectElement>("idle").value = s.idle_minutes === null ? "never" : String(s.idle_minutes);
-  $<HTMLSelectElement>("format").value = s.wylie ? "wylie" : "unicode";
+  $<HTMLInputElement>(s.wylie ? "format-wylie" : "format-unicode").checked = true;
   // "Keep line breaks" is the opposite of joining lines.
   $<HTMLInputElement>("keep-lines").checked = !s.join_lines;
   $<HTMLInputElement>("start-at-login").checked = s.start_at_login;
@@ -262,9 +262,11 @@ function wireControls(): void {
     const v = (e.target as HTMLSelectElement).value;
     void save({ ...current, idle_minutes: v === "never" ? null : Number(v) });
   });
-  $("format").addEventListener("change", (e) => {
-    void save({ ...current, wylie: (e.target as HTMLSelectElement).value === "wylie" });
-  });
+  for (const id of ["format-unicode", "format-wylie"]) {
+    $(id).addEventListener("change", (e) => {
+      void save({ ...current, wylie: (e.target as HTMLInputElement).value === "wylie" });
+    });
+  }
   $("keep-lines").addEventListener("change", (e) => {
     void save({ ...current, join_lines: !(e.target as HTMLInputElement).checked });
   });

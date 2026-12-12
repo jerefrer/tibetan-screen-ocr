@@ -65,11 +65,11 @@
         <input id="shortcut" class="keys" type="text" readonly>
       </div>
       <div class="row">
-        <div class="row-text"><label for="format" data-i18n="settings.format"></label></div>
-        <select id="format">
-          <option value="unicode" data-i18n="settings.format_unicode"></option>
-          <option value="wylie" data-i18n="settings.format_wylie"></option>
-        </select>
+        <div class="row-text"><span id="format-label" data-i18n="settings.format"></span></div>
+        <div class="radios" role="radiogroup" aria-labelledby="format-label">
+          <label><input id="format-unicode" type="radio" name="format" value="unicode"><span data-i18n="settings.format_unicode"></span></label>
+          <label><input id="format-wylie" type="radio" name="format" value="wylie"><span data-i18n="settings.format_wylie"></span></label>
+        </div>
       </div>
       <div class="row">
         <div class="row-text">
