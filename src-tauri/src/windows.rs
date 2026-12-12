@@ -95,6 +95,8 @@ pub fn open(app: &AppHandle, which: Window) {
                 if matches!(which, Window::Settings | Window::Update) {
                     hide_unused_window_buttons(&w);
                 }
+                #[cfg(not(target_os = "macos"))]
+                let _ = w;
                 show_if_page_never_does(&handle, which);
             }
             Err(e) => eprintln!("tibetan-screen-ocr: cannot open the {} window: {e}", which.label()),

@@ -19,12 +19,15 @@ mod macos;
 pub const SHOW_AFTER: Duration = Duration::from_secs(1);
 
 /// Space between the cursor and the pill.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // placement is drawn on macOS only so far
 const GAP: f64 = 12.0;
 /// Space kept between the pill and the edges of the usable screen.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // placement is drawn on macOS only so far
 const MARGIN: f64 = 8.0;
 
 /// A rectangle in screen points, origin at its bottom-left corner, y going up (AppKit's convention).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // placement is drawn on macOS only so far
 pub struct Rect {
     pub x: f64,
     pub y: f64,
@@ -32,6 +35,7 @@ pub struct Rect {
     pub height: f64,
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 impl Rect {
     fn contains(&self, (x, y): (f64, f64)) -> bool {
         x >= self.x && x <= self.x + self.width && y >= self.y && y <= self.y + self.height
@@ -40,6 +44,7 @@ impl Rect {
 
 /// One screen: its whole frame, and the part the menu bar and Dock leave free.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct Display {
     pub frame: Rect,
     pub visible: Rect,
@@ -48,6 +53,7 @@ pub struct Display {
 /// Where the pill's bottom-left corner goes. Below and to the right of the cursor, which rests on the
 /// corner where the selection ended; on the other side when that would leave the cursor's screen; always
 /// inside that screen's usable area. Coordinates are AppKit's (y up).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn place(cursor: (f64, f64), size: (f64, f64), displays: &[Display]) -> (f64, f64) {
     let (cx, cy) = cursor;
     let (width, height) = size;
