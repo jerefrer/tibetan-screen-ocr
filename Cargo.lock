@@ -4623,13 +4623,13 @@ dependencies = [
 name = "tibetan-screen-ocr"
 version = "0.3.2"
 dependencies = [
+ "block2",
  "chrono",
  "core-graphics",
  "image",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
- "objc2-quartz-core",
  "ocr-core",
  "serde",
  "serde_json",
