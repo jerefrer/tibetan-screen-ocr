@@ -107,9 +107,19 @@ pub fn capture_command() -> String {
 
 fn capture_command_for(appimage: Option<&str>) -> String {
     match appimage.filter(|p| !p.is_empty()) {
-        Some(path) if path.contains(char::is_whitespace) => format!("\"{path}\" --capture"),
-        Some(path) => format!("{path} --capture"),
+        Some(path) => format!("{} --capture", shell_quote(path)),
         None => "tibetan-screen-ocr --capture".to_string(),
+    }
+}
+
+/// `word` as one shell word: left bare when it holds only plain path characters, else in single quotes
+/// (a single quote inside becomes `'\''`), which keep spaces, `$`, `"` and `\` literal.
+fn shell_quote(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_-./+@:,=%".contains(c);
+    if word.chars().all(plain) {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
     }
 }
 
@@ -281,7 +291,15 @@ mod tests {
     fn should_quote_the_appimage_path_when_it_has_a_space() {
         assert_eq!(
             capture_command_for(Some("/home/me/My Apps/Tibetan.AppImage")),
-            "\"/home/me/My Apps/Tibetan.AppImage\" --capture"
+            "'/home/me/My Apps/Tibetan.AppImage' --capture"
+        );
+    }
+
+    #[test]
+    fn should_keep_the_appimage_path_one_word_when_it_has_shell_characters() {
+        assert_eq!(
+            capture_command_for(Some("/home/me/it's $HOME \"x\"/T.AppImage")),
+            "'/home/me/it'\\''s $HOME \"x\"/T.AppImage' --capture"
         );
     }
 

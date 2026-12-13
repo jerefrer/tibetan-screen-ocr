@@ -105,6 +105,9 @@ export const os: "mac" | "windows" | "linux" = navigator.userAgent.includes("Win
     : "linux";
 document.documentElement.classList.add(`os-${os}`);
 
+/// Whether this window runs on Linux, where the desktop may own the capture shortcut.
+export const isLinux = os === "linux";
+
 /// Whether this window runs on macOS, whose shortcuts are shown with symbols.
 export const isMac = os === "mac";
 

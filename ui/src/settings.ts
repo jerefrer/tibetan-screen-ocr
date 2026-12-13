@@ -1,4 +1,4 @@
-import { formatBytes, invoke, invokeRaw, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
+import { formatBytes, invoke, invokeRaw, isLinux, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
 
 interface Settings {
   shortcut: string;
@@ -163,23 +163,23 @@ function showShortcut(s: Settings): void {
     support === "portal" ? (portalTrigger ?? t("settings.shortcut_portal_pending")) : prettyShortcut(s.shortcut);
 }
 
-/// The hint under the shortcut's name follows how this desktop lets the app have a shortcut.
-async function setupShortcut(): Promise<void> {
+/// Read how this desktop lets the app have a shortcut and show the matching hint, command and keys. Runs
+/// again when the desktop's answer changes: a refused bind turns "portal" into "system".
+async function refreshShortcut(): Promise<void> {
   support = await invoke<typeof support>("shortcut_support");
-  if (support === "app") return;
-  const hint = support === "portal" ? "settings.shortcut_portal_hint" : "settings.shortcut_system_hint";
-  $("shortcut-hint").textContent = t(hint);
-  if (support === "system") {
-    const command = $("shortcut-command");
-    command.textContent = await invoke<string>("capture_command");
-    command.hidden = false;
-  } else {
-    portalTrigger = await invoke<string | null>("portal_shortcut");
-    await listen<string | null>("portal-trigger", (trigger) => {
-      portalTrigger = trigger;
-      showShortcut(current);
-    });
-  }
+  portalTrigger = support === "portal" ? await invoke<string | null>("portal_shortcut") : null;
+  const hint = { app: "settings.shortcut_hint", portal: "settings.shortcut_portal_hint", system: "settings.shortcut_system_hint" };
+  $("shortcut-hint").textContent = t(hint[support]);
+  const command = $("shortcut-command");
+  command.hidden = support !== "system";
+  if (support === "system") command.textContent = await invoke<string>("capture_command");
+  if (current) showShortcut(current);
+}
+
+async function setupShortcut(): Promise<void> {
+  // Listening first, so a change between the two reads is not lost.
+  if (isLinux) await listen("portal-trigger", () => void refreshShortcut());
+  await refreshShortcut();
 }
 
 function show(s: Settings): void {

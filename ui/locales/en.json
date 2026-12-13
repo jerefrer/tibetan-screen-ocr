@@ -64,6 +64,7 @@
   "first_run.screen_granted": "Screen Recording is allowed.",
   "first_run.screen_missing": "Screen Recording is not allowed yet. If you have just allowed it, macOS may ask you to quit and reopen the app.",
   "first_run.ready": "All set. Press {shortcut} to capture Tibetan text, or use the menu bar icon.",
+  "first_run.ready_portal_pending": "All set. Your desktop is asking which keys to use for the capture shortcut.",
   "first_run.ready_system": "All set. {hint}",
   "first_run.ready#windows": "All set. Press {shortcut} to capture Tibetan text, or use the app's icon by the clock.",
   "settings.section_capture": "Capture",

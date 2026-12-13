@@ -3,6 +3,7 @@ import {
   closeWindow,
   formatBytes,
   invoke,
+  isLinux,
   isMac,
   listen,
   loadLocale,
@@ -39,16 +40,30 @@ let portalTrigger: string | null = null;
 
 function refreshReady(): void {
   const ready = $("ready");
-  ready.hidden = !(modelReady && screenReady);
+  const done = modelReady && screenReady;
+  // Where no key can be pressed yet, the way to capture is shown at once, not after the other steps.
+  ready.hidden = !done && support !== "system";
   if (support === "system") {
-    ready.textContent = t("first_run.ready_system", { hint: t("settings.shortcut_system_hint") });
+    const hint = t("settings.shortcut_system_hint");
+    ready.textContent = done ? t("first_run.ready_system", { hint }) : hint;
     const code = document.createElement("code");
     code.className = "command";
     code.textContent = command;
     ready.append(code);
-    return;
+  } else if (support === "portal" && portalTrigger === null) {
+    ready.textContent = t("first_run.ready_portal_pending");
+  } else {
+    ready.textContent = t("first_run.ready", { shortcut: portalTrigger ?? prettyShortcut(shortcut) });
   }
-  ready.textContent = t("first_run.ready", { shortcut: portalTrigger ?? prettyShortcut(shortcut) });
+}
+
+/// Read how this desktop lets the app have a shortcut; again when it changes (a refused bind turns
+/// "portal" into "system").
+async function refreshShortcut(): Promise<void> {
+  support = await invoke<typeof support>("shortcut_support");
+  portalTrigger = support === "portal" ? await invoke<string | null>("portal_shortcut") : null;
+  if (support === "system") command = await invoke<string>("capture_command");
+  refreshReady();
 }
 
 function showProgress(p: Progress): void {
@@ -104,15 +119,9 @@ async function pollScreenRecording(): Promise<void> {
 async function main(): Promise<void> {
   await loadLocale();
   shortcut = (await invoke<Settings>("get_settings")).shortcut;
-  support = await invoke<typeof support>("shortcut_support");
-  if (support === "system") command = await invoke<string>("capture_command");
-  if (support === "portal") {
-    portalTrigger = await invoke<string | null>("portal_shortcut");
-    await listen<string | null>("portal-trigger", (trigger) => {
-      portalTrigger = trigger;
-      refreshReady();
-    });
-  }
+  // Listening first, so a change between the two reads is not lost.
+  if (isLinux) await listen("portal-trigger", () => void refreshShortcut());
+  await refreshShortcut();
   await listen<Progress>("download-progress", showProgress);
 
   const model = await invoke<ModelStatus>("model_status");
