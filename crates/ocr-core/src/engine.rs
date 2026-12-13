@@ -177,7 +177,8 @@ pub fn locate_server() -> Result<PathBuf, EngineError> {
 }
 
 /// Command-line arguments for `llama-server`.
-pub fn server_args(cfg: &EngineConfig, port: u16, api_key: &str) -> Vec<OsString> {
+/// The key travels in a file, not as an argument: arguments show in `ps` to every user of the machine.
+pub fn server_args(cfg: &EngineConfig, port: u16, api_key_file: &Path) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec![
         "-m".into(),
         cfg.model.text.clone().into(),
@@ -187,8 +188,8 @@ pub fn server_args(cfg: &EngineConfig, port: u16, api_key: &str) -> Vec<OsString
         "127.0.0.1".into(),
         "--port".into(),
         port.to_string().into(),
-        "--api-key".into(),
-        api_key.into(),
+        "--api-key-file".into(),
+        api_key_file.into(),
         "-np".into(),
         "1".into(),
         "-c".into(),
@@ -213,9 +214,9 @@ pub fn inherited_llama_vars<I: IntoIterator<Item = OsString>>(keys: I) -> Vec<Os
 /// The server process, isolated from the user's own llama.cpp settings: inherited `LLAMA_*` variables
 /// are removed (an `LLAMA_API_KEY` would add a second, known key) and the user-level `config.ini` is
 /// looked up in the app's folder instead of `~/.config/llama.cpp` (`%APPDATA%` on Windows).
-pub fn server_command(cfg: &EngineConfig, port: u16, api_key: &str) -> Command {
+pub fn server_command(cfg: &EngineConfig, port: u16, api_key_file: &Path) -> Command {
     let mut cmd = Command::new(&cfg.server);
-    cmd.args(server_args(cfg, port, api_key))
+    cmd.args(server_args(cfg, port, api_key_file))
         .env("MTMD_SEQUENTIAL_IMAGE_POS", "1");
     for key in inherited_llama_vars(std::env::vars_os().map(|(k, _)| k)) {
         cmd.env_remove(key);
@@ -315,6 +316,8 @@ pub struct Engine {
     child: Child,
     port: u16,
     api_key: String,
+    /// Read by the server at startup; owned here so it is removed when the engine stops.
+    _key_file: tempfile::TempPath,
     media_marker: String,
     agent: Agent,
 }
@@ -327,6 +330,20 @@ fn random_key() -> String {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).expect("the OS random source is available");
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Write `key` to a new private file (mode 0600 on Unix) for `--api-key-file`: llama.cpp reads one key per
+/// line and skips empty lines and lines starting with `#`. The file is removed when the result is dropped.
+fn write_key_file(key: &str) -> std::io::Result<tempfile::TempPath> {
+    use std::io::Write;
+    let mut file = tempfile::Builder::new().prefix("tso-key-").tempfile()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.as_file().set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    writeln!(file, "{key}")?;
+    Ok(file.into_temp_path())
 }
 
 fn log_tail(path: &Path) -> String {
@@ -361,7 +378,8 @@ impl Engine {
             .map_err(EngineError::Spawn)?;
         let port = free_loopback_port().map_err(EngineError::Spawn)?;
         let api_key = random_key();
-        let child = server_command(&cfg, port, &api_key)
+        let key_file = write_key_file(&api_key).map_err(EngineError::Spawn)?;
+        let child = server_command(&cfg, port, &key_file)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log)
@@ -376,6 +394,7 @@ impl Engine {
             child,
             port,
             api_key,
+            _key_file: key_file,
             media_marker: FALLBACK_MEDIA_MARKER.to_owned(),
             agent: agent(cfg.request_timeout),
         };
@@ -509,15 +528,51 @@ mod tests {
 
     #[test]
     fn should_bind_server_to_loopback_only() {
-        let args = server_args(&cfg(99), 8091, "key");
+        let args = server_args(&cfg(99), 8091, Path::new("k"));
         assert_eq!(value_of(&args, "--host").unwrap(), "127.0.0.1");
         assert!(!args.iter().any(|a| a == "0.0.0.0"));
     }
 
     #[test]
-    fn should_pass_api_key_port_and_single_slot() {
-        let args = server_args(&cfg(99), 8091, "secret");
-        assert_eq!(value_of(&args, "--api-key").unwrap(), "secret");
+    fn should_pass_the_key_file_when_starting_the_server() {
+        let args = server_args(&cfg(99), 8091, Path::new("/run/key"));
+        assert_eq!(value_of(&args, "--api-key-file").unwrap(), "/run/key");
+        assert!(!args.iter().any(|a| a == "--api-key"));
+    }
+
+    #[test]
+    fn should_not_put_the_key_on_the_command_line_when_starting_the_server() {
+        let key_file = write_key_file("s3cr3t-key").unwrap();
+        let cmd = server_command(&cfg(99), 8091, &key_file);
+        assert!(!cmd.get_args().any(|a| a.to_string_lossy().contains("s3cr3t-key")));
+    }
+
+    #[test]
+    fn should_write_the_key_on_its_own_line_when_writing_the_key_file() {
+        let key_file = write_key_file("abc").unwrap();
+        assert_eq!(std::fs::read_to_string(&key_file).unwrap(), "abc\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn should_make_the_key_file_private_when_writing_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let key_file = write_key_file("abc").unwrap();
+        let mode = std::fs::metadata(&key_file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn should_remove_the_key_file_when_it_is_dropped() {
+        let key_file = write_key_file("abc").unwrap();
+        let path = key_file.to_path_buf();
+        drop(key_file);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn should_pass_port_and_single_slot() {
+        let args = server_args(&cfg(99), 8091, Path::new("k"));
         assert_eq!(value_of(&args, "--port").unwrap(), "8091");
         assert_eq!(value_of(&args, "-np").unwrap(), "1");
         assert_eq!(value_of(&args, "-c").unwrap(), "8192");
@@ -526,10 +581,10 @@ mod tests {
 
     #[test]
     fn should_disable_mmproj_offload_only_without_gpu() {
-        let cpu = server_args(&cfg(0), 1, "k");
+        let cpu = server_args(&cfg(0), 1, Path::new("k"));
         assert!(cpu.iter().any(|a| a == "--no-mmproj-offload"));
         assert_eq!(value_of(&cpu, "-ngl").unwrap(), "0");
-        let gpu = server_args(&cfg(99), 1, "k");
+        let gpu = server_args(&cfg(99), 1, Path::new("k"));
         assert!(!gpu.iter().any(|a| a == "--no-mmproj-offload"));
         assert_eq!(value_of(&gpu, "-ngl").unwrap(), "99");
     }
@@ -539,7 +594,7 @@ mod tests {
         let mut c = cfg(99);
         c.model.text = PathBuf::from("/tmp/Application Support/ས་བོན/m.gguf");
         c.model.mmproj = PathBuf::from("/tmp/Application Support/ས་བོན/mmproj.gguf");
-        let args = server_args(&c, 1, "k");
+        let args = server_args(&c, 1, Path::new("k"));
         assert_eq!(value_of(&args, "-m").unwrap(), "/tmp/Application Support/ས་བོན/m.gguf");
         assert_eq!(
             value_of(&args, "--mmproj").unwrap(),
@@ -658,7 +713,7 @@ mod tests {
     #[test]
     fn should_point_server_config_lookup_at_app_folder() {
         let c = cfg(99);
-        let cmd = server_command(&c, 1, "k");
+        let cmd = server_command(&c, 1, Path::new("k"));
         let envs: Vec<_> = cmd.get_envs().collect();
         let config_var = if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" };
         let expected = c.log_path.parent().unwrap().as_os_str();
@@ -671,7 +726,7 @@ mod tests {
 
     #[test]
     fn should_pass_parent_pid_when_building_server_command() {
-        let cmd = server_command(&cfg(99), 8091, "k");
+        let cmd = server_command(&cfg(99), 8091, Path::new("k"));
         let envs: Vec<_> = cmd.get_envs().collect();
         let pid = std::process::id().to_string();
         assert!(
