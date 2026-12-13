@@ -319,3 +319,12 @@
 **Revisit if:** Model updates become automatic (re-check the choice then), a quantization is found that is as fast as f16 with F16C, or llama.cpp gains a fast f16 path for CPUs without F16C.
 
 ---
+
+## 2026-12-13 — The Windows installer ships without an Authenticode signature, for now
+**Chosen:** Release the NSIS installer unsigned. The updater artefacts are signed with the app's own updater key, as on the Mac, so updates are still verified.
+**Alternatives:** A standard or EV code-signing certificate (yearly cost, identity checks, a hardware token or cloud HSM for new certificates); Azure Artifact Signing (monthly fee, identity validation, availability depends on the country and on being an organisation).
+**Why:** No certificate exists yet and getting one is Jérémy's call (cost, identity). Signing does not change how the app works; it changes the first-run warning.
+**Trade-offs:** SmartScreen shows "Windows protected your PC" on the first run of each new version until it builds reputation; users must click "More info" then "Run anyway". Some company PCs block unsigned installers.
+**Revisit if:** Jérémy gets a certificate, or testers report that the warning stops them.
+
+---
