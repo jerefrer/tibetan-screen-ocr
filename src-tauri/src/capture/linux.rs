@@ -72,36 +72,53 @@ fn capture_with_portal() -> Result<PortalOutcome, String> {
     // The capture already runs on its own thread, so blocking here stalls nothing.
     let screenshot = match tauri::async_runtime::block_on(request) {
         Ok(screenshot) => screenshot,
-        Err(ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)) => return Ok(PortalOutcome::Cancelled),
-        Err(e) if portal_missing(&e) => return Ok(PortalOutcome::Unavailable),
-        Err(e) => return Err(format!("screenshot portal: {e}")),
+        Err(e) => return classify_error(&e),
     };
     let path = file_path_from_uri(screenshot.uri().as_str())
         .ok_or_else(|| format!("screenshot portal: unexpected address {}", screenshot.uri()))?;
     let bytes = std::fs::read(&path).map_err(|e| format!("screenshot portal: {}: {e}", path.display()));
     // The portal leaves its file in the user's Pictures folder: it holds what was on screen, so it goes.
-    let removed = std::fs::remove_file(&path).is_ok();
-    if removed {
-        crate::applog::log("capture: portal file removed");
+    match std::fs::remove_file(&path) {
+        Ok(()) => crate::applog::log("capture: portal file removed"),
+        Err(e) => crate::applog::log(&format!("capture: portal file {} not removed: {e}", path.display())),
     }
     let bytes = bytes?;
-    Ok(if bytes.is_empty() {
-        PortalOutcome::Cancelled
-    } else {
-        PortalOutcome::Image(bytes)
-    })
+    // A cancel is the portal's Cancelled response; an empty file after a success is a failure.
+    if bytes.is_empty() {
+        return Err("screenshot portal: it returned an empty screenshot".to_owned());
+    }
+    Ok(PortalOutcome::Image(bytes))
 }
 
-/// Whether the error says the portal service or its Screenshot interface does not exist.
-fn portal_missing(e: &ashpd::Error) -> bool {
+/// What a failed portal request means. The user's cancel is the only error that must never reach the
+/// tools; whatever says there is no usable portal (no session bus, no portal service, no backend that
+/// implements Screenshot, as on sway or i3) lets the tools try. Anything else is a real failure.
+pub(crate) fn classify_error(e: &ashpd::Error) -> Result<PortalOutcome, String> {
+    use ashpd::desktop::ResponseError;
+    match e {
+        ashpd::Error::Response(ResponseError::Cancelled) => Ok(PortalOutcome::Cancelled),
+        // The backend failed without saying why; the tools may still work.
+        ashpd::Error::Response(ResponseError::Other) => Ok(PortalOutcome::Unavailable),
+        ashpd::Error::Portal(ashpd::PortalError::NotFound(_)) => Ok(PortalOutcome::Unavailable),
+        ashpd::Error::Portal(ashpd::PortalError::ZBus(z)) | ashpd::Error::Zbus(z) if bus_unusable(z) => {
+            Ok(PortalOutcome::Unavailable)
+        }
+        ashpd::Error::PortalNotFound(_) | ashpd::Error::IO(_) => Ok(PortalOutcome::Unavailable),
+        _ => Err(format!("screenshot portal: {e}")),
+    }
+}
+
+/// Whether a D-Bus error says there is no session bus, or no portal service or interface on it.
+fn bus_unusable(e: &ashpd::zbus::Error) -> bool {
+    use ashpd::zbus::Error as Z;
     use ashpd::zbus::fdo::Error as Fdo;
     match e {
-        ashpd::Error::PortalNotFound(_) => true,
-        ashpd::Error::Zbus(ashpd::zbus::Error::FDO(fdo)) => matches!(
+        Z::Address(_) | Z::InputOutput(_) | Z::Handshake(_) => true,
+        Z::FDO(fdo) => matches!(
             **fdo,
             Fdo::ServiceUnknown(_) | Fdo::UnknownInterface(_) | Fdo::UnknownMethod(_) | Fdo::UnknownObject(_)
         ),
-        ashpd::Error::Zbus(ashpd::zbus::Error::MethodError(name, ..)) => matches!(
+        Z::MethodError(name, ..) => matches!(
             name.as_str(),
             "org.freedesktop.DBus.Error.ServiceUnknown"
                 | "org.freedesktop.DBus.Error.UnknownInterface"
@@ -226,14 +243,50 @@ mod tests {
         assert_eq!((result, ran), (Err("boom".to_owned()), false));
     }
 
+    fn outcome(e: ashpd::Error) -> &'static str {
+        match classify_error(&e) {
+            Ok(PortalOutcome::Cancelled) => "cancelled",
+            Ok(PortalOutcome::Unavailable) => "unavailable",
+            Ok(PortalOutcome::Image(_)) => "image",
+            Err(_) => "error",
+        }
+    }
+
+    #[test]
+    fn should_map_a_user_cancel_to_cancelled_when_classifying_portal_errors() {
+        use ashpd::desktop::ResponseError;
+        assert_eq!(outcome(ashpd::Error::Response(ResponseError::Cancelled)), "cancelled");
+    }
+
     #[test]
     fn should_treat_a_missing_service_as_unavailable_when_classifying_portal_errors() {
         use ashpd::zbus::fdo::Error as Fdo;
-        let missing = ashpd::Error::Zbus(ashpd::zbus::Error::FDO(Box::new(Fdo::ServiceUnknown("x".into()))));
-        let denied = ashpd::Error::Zbus(ashpd::zbus::Error::FDO(Box::new(Fdo::AccessDenied("x".into()))));
-        assert!(portal_missing(&missing));
-        assert!(!portal_missing(&denied));
-        assert!(!portal_missing(&ashpd::Error::NoResponse));
+        let fdo = |e| ashpd::Error::Zbus(ashpd::zbus::Error::FDO(Box::new(e)));
+        assert_eq!(outcome(fdo(Fdo::ServiceUnknown("x".into()))), "unavailable");
+        assert_eq!(outcome(fdo(Fdo::AccessDenied("x".into()))), "error");
+    }
+
+    #[test]
+    fn should_treat_a_missing_session_bus_as_unavailable_when_classifying_portal_errors() {
+        let address = ashpd::Error::Zbus(ashpd::zbus::Error::Address("unset".into()));
+        let io = ashpd::Error::IO(std::io::Error::other("no bus"));
+        assert_eq!(outcome(address), "unavailable");
+        assert_eq!(outcome(io), "unavailable");
+    }
+
+    #[test]
+    fn should_treat_a_portal_without_a_screenshot_backend_as_unavailable_when_classifying() {
+        use ashpd::desktop::ResponseError;
+        assert_eq!(outcome(ashpd::Error::Response(ResponseError::Other)), "unavailable");
+        assert_eq!(
+            outcome(ashpd::Error::Portal(ashpd::PortalError::NotFound("x".into()))),
+            "unavailable"
+        );
+    }
+
+    #[test]
+    fn should_report_an_error_when_the_portal_fails_for_another_reason() {
+        assert_eq!(outcome(ashpd::Error::NoResponse), "error");
     }
 
     #[test]
