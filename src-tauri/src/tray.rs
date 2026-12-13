@@ -105,12 +105,20 @@ fn ink_for_taskbar(light: Option<u32>) -> Ink {
     if light == Some(1) { Ink::Black } else { Ink::White }
 }
 
-/// Read each time the icon changes, so a theme switch shows by the next change of state.
+/// The registry key holding the taskbar's theme.
+#[cfg(windows)]
+const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+#[cfg(windows)]
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
+
+/// Read each time the icon is drawn; `follow_taskbar_theme` redraws it when the theme changes.
 #[cfg(windows)]
 fn ink() -> Ink {
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let key = wide(PERSONALIZE_KEY);
     let value = wide("SystemUsesLightTheme");
     let mut data: u32 = 0;
     let mut size = std::mem::size_of::<u32>() as u32;
@@ -132,6 +140,34 @@ fn ink() -> Ink {
 #[cfg(not(windows))]
 fn ink() -> Ink {
     Ink::Black
+}
+
+/// Redraw the icon whenever the taskbar's theme changes, so it never stays black on a newly dark taskbar.
+/// The app may have no window open, so it watches the registry value rather than a window message.
+#[cfg(windows)]
+fn follow_taskbar_theme(app: AppHandle) {
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET, RegCloseKey, RegNotifyChangeKeyValue,
+        RegOpenKeyExW,
+    };
+    let _ = std::thread::Builder::new().name("tray-theme".into()).spawn(move || {
+        let path = wide(PERSONALIZE_KEY);
+        let mut key: HKEY = std::ptr::null_mut();
+        // SAFETY: a NUL-terminated path and a valid out-pointer.
+        if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, path.as_ptr(), 0, KEY_NOTIFY, &mut key) } != 0 {
+            return;
+        }
+        // SAFETY: `key` is open; a synchronous call blocks until a value under it is written.
+        while unsafe { RegNotifyChangeKeyValue(key, 0, REG_NOTIFY_CHANGE_LAST_SET, std::ptr::null_mut(), 0) } == 0 {
+            let state = decode(SHOWN_STATE.load(Ordering::SeqCst));
+            // A blinking icon picks up the new ink at its next frame.
+            if !is_animated(state) {
+                show(&app, state, 0);
+            }
+        }
+        // SAFETY: opened above and no longer used.
+        unsafe { RegCloseKey(key) };
+    });
 }
 
 fn icon(state: EngineState, frame: u32) -> Image<'static> {
@@ -301,6 +337,8 @@ pub fn build(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
         .menu(&menu)
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .build(app)?;
+    #[cfg(windows)]
+    follow_taskbar_theme(app.clone());
     Ok(())
 }
 
