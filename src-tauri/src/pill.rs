@@ -12,6 +12,8 @@ use tauri::AppHandle;
 
 use crate::locale::t;
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 mod raster;
@@ -22,15 +24,15 @@ mod windows;
 pub const SHOW_AFTER: Duration = Duration::from_secs(1);
 
 /// Space between the cursor and the pill.
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), allow(dead_code))]
 const GAP: f64 = 12.0;
 /// Space kept between the pill and the edges of the usable screen.
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), allow(dead_code))]
 const MARGIN: f64 = 8.0;
 
 /// A rectangle in screen points, origin at its bottom-left corner, y going up (AppKit's convention).
 #[derive(Debug, Clone, Copy, PartialEq)]
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), allow(dead_code))]
 pub struct Rect {
     pub x: f64,
     pub y: f64,
@@ -38,7 +40,7 @@ pub struct Rect {
     pub height: f64,
 }
 
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), allow(dead_code))]
 impl Rect {
     fn contains(&self, (x, y): (f64, f64)) -> bool {
         x >= self.x && x <= self.x + self.width && y >= self.y && y <= self.y + self.height
@@ -47,7 +49,7 @@ impl Rect {
 
 /// One screen: its whole frame, and the part the menu bar and Dock leave free.
 #[derive(Debug, Clone, Copy, PartialEq)]
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), allow(dead_code))]
 pub struct Display {
     pub frame: Rect,
     pub visible: Rect,
@@ -78,7 +80,7 @@ pub fn place(cursor: (f64, f64), size: (f64, f64), displays: &[Display], scale: 
 }
 
 /// A rectangle with y going down (Windows' convention): its top-left corner and size.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TopDown {
     pub left: f64,
@@ -87,7 +89,7 @@ pub struct TopDown {
     pub height: f64,
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 impl TopDown {
     /// The same rectangle with y going up: mirrored about the x axis.
     fn flipped(self) -> Rect {
@@ -102,7 +104,7 @@ impl TopDown {
 
 /// [`place`] for coordinates with y going down: each screen's whole area and work area, the cursor, and
 /// the pill's top-left corner in the result.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub fn place_top_down(cursor: (f64, f64), size: (f64, f64), screens: &[(TopDown, TopDown)], scale: f64) -> (f64, f64) {
     let displays: Vec<Display> = screens
         .iter()
@@ -175,7 +177,32 @@ pub fn while_reading(app: &AppHandle) -> Delayed {
         let text = t("pill.reading");
         after(SHOW_AFTER, move || windows::show(cursor, &text), windows::hide)
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    {
+        use crate::shortcut_linux::session_from_env;
+        match linux::reading_sign(session_from_env(|name| std::env::var(name).ok())) {
+            linux::Sign::Pill => {
+                let cursor = linux::cursor_location(app);
+                let (on_show, on_hide) = (app.clone(), app.clone());
+                after(
+                    SHOW_AFTER,
+                    move || {
+                        let text = t("pill.reading");
+                        let _ = on_show.run_on_main_thread(move || linux::show(cursor, &text));
+                    },
+                    move || {
+                        let _ = on_hide.run_on_main_thread(linux::hide);
+                    },
+                )
+            }
+            // Hiding does nothing: the result's own notification follows.
+            linux::Sign::Notification => {
+                let app = app.clone();
+                after(SHOW_AFTER, move || crate::app::notify(&app, t("pill.reading")), || {})
+            }
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         let _ = (app, t);
         after(SHOW_AFTER, || {}, || {})

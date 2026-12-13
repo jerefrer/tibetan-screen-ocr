@@ -44,6 +44,10 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 ashpd = { version = "0.14", default-features = false, features = ["tokio", "screenshot", "global_shortcuts"] }
 # Reads the portal's signal streams. Already in the tree through ashpd.
 futures-util = { version = "0.3", default-features = false }
+# The X11 reading sign: a GTK popup painted with cairo and pango. GTK is already in the tree through Tauri;
+# pangocairo is the glue between the two (gtk does not re-export it).
+gtk = "0.19"
+pangocairo = "0.22"
 
 [dev-dependencies]
 sha2 = "0.10"
