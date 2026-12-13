@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 pub const CUSTOM_PREFIX: &str = "custom:";
 /// The formats a custom sound's file name may have.
 pub const EXTENSIONS: [&str; 6] = ["aif", "aiff", "caf", "m4a", "mp3", "wav"];
-/// The formats imported on this OS: those its player plays (`afplay` on macOS; `PlaySound` on Windows,
-/// WAV only).
+/// The formats imported on this OS: those its player plays (`afplay` on macOS; `PlaySound` on Windows
+/// and `pw-play`, `paplay` or `aplay` on Linux, WAV only: `aplay` plays nothing else).
 #[cfg(target_os = "macos")]
 pub const IMPORTABLE: &[&str] = &EXTENSIONS;
 #[cfg(not(target_os = "macos"))]

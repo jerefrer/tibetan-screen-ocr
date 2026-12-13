@@ -47,13 +47,13 @@ const SCREENSHOT_PATH: &str = "";
 const SYSTEM_SOUNDS_DIR: &str = r"C:\Windows\Media";
 #[cfg(windows)]
 const SYSTEM_EXTENSION: &str = "wav";
-// Linux has no screenshot sound, and no system sounds folder is listed yet: both resolve to nothing.
+// Linux: the freedesktop sound theme, which ships Ogg Vorbis files.
 #[cfg(target_os = "linux")]
-const SCREENSHOT_PATH: &str = "";
+const SCREENSHOT_PATH: &str = "/usr/share/sounds/freedesktop/stereo/camera-shutter.oga";
 #[cfg(target_os = "linux")]
-const SYSTEM_SOUNDS_DIR: &str = "";
+const SYSTEM_SOUNDS_DIR: &str = "/usr/share/sounds/freedesktop/stereo";
 #[cfg(target_os = "linux")]
-const SYSTEM_EXTENSION: &str = "wav";
+const SYSTEM_EXTENSION: &str = "oga";
 
 /// The folder of the app's own sounds, inside the bundle's resources; set once at startup.
 static APP_SOUNDS_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -225,9 +225,53 @@ fn play_file(path: &Path) {
     }
 }
 
-/// Linux: playback comes with the sound task; until then a sound is silence, as an unknown one is.
+/// The players Linux desktops ship, in order of preference: `pw-play` (PipeWire), `paplay` (PulseAudio),
+/// then `aplay` (ALSA, WAV only).
 #[cfg(target_os = "linux")]
-fn play_file(_path: &Path) {}
+const PLAYERS: [&str; 3] = ["pw-play", "paplay", "aplay"];
+
+/// The first of `PLAYERS` that `installed` reports.
+#[cfg(target_os = "linux")]
+pub(crate) fn player(installed: impl Fn(&str) -> bool) -> Option<&'static str> {
+    PLAYERS.into_iter().find(|p| installed(p))
+}
+
+/// Whether `player` can play the file: `aplay` reads WAV only, the others read Ogg too.
+#[cfg(target_os = "linux")]
+fn playable_by(player: &str, path: &Path) -> bool {
+    player != "aplay" || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+}
+
+/// Whether `program` is an executable on `PATH`.
+#[cfg(target_os = "linux")]
+fn on_path(program: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|dir| {
+            dir.join(program)
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+    })
+}
+
+/// Linux: the first installed of `pw-play`, `paplay` and `aplay`. No player, or one that cannot read the
+/// file, is silence, as an unknown sound is.
+#[cfg(target_os = "linux")]
+fn play_file(path: &Path) {
+    let Some(program) = player(on_path) else {
+        return;
+    };
+    if !playable_by(program, path) {
+        return;
+    }
+    if let Ok(mut child) = std::process::Command::new(program).arg(path).spawn() {
+        // Reap it off the caller's thread so it neither blocks a capture nor lingers as a zombie.
+        let _ = std::thread::Builder::new()
+            .name(program.into())
+            .spawn(move || child.wait());
+    }
+}
 
 /// What to do once a capture has ended.
 #[derive(Debug, Clone, PartialEq)]
@@ -515,5 +559,45 @@ mod tests {
         for outcome in [copied(), failed(), CaptureOutcome::NoText] {
             assert_eq!(feedback_actions(&outcome, &s).sound, None, "{outcome:?}");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn should_prefer_pipewire_when_every_player_is_installed() {
+        assert_eq!(player(|_| true), Some("pw-play"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn should_fall_back_to_paplay_when_pipewire_is_missing() {
+        assert_eq!(player(|p| p != "pw-play"), Some("paplay"));
+        assert_eq!(player(|p| p == "aplay"), Some("aplay"));
+        assert_eq!(player(|_| false), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn should_list_freedesktop_sounds_when_the_theme_is_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        for file in ["bell.oga", "complete.oga", "notes.txt"] {
+            std::fs::write(dir.path().join(file), b"OggS").unwrap();
+        }
+        let nothing = dir.path().join("missing");
+        let roots = SoundRoots {
+            app_dir: &nothing,
+            custom_dir: &nothing,
+            screenshot: &nothing,
+            system_dir: dir.path(),
+        };
+        let ids: Vec<String> = list_sounds(&roots, &label).into_iter().map(|s| s.id).collect();
+        assert_eq!(ids, ["system:bell", "system:complete"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn should_skip_ogg_sounds_when_aplay_is_the_only_player() {
+        assert!(!playable_by("aplay", Path::new("bell.oga")));
+        assert!(playable_by("aplay", Path::new("drop4.wav")));
+        assert!(playable_by("paplay", Path::new("bell.oga")));
     }
 }
