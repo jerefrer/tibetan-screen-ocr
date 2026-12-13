@@ -328,3 +328,12 @@
 **Revisit if:** Jérémy gets a certificate, or testers report that the warning stops them.
 
 ---
+
+## 2026-12-13 — User decision: on Wayland, a slow capture shows a "Reading…" notification
+**Chosen:** Under Wayland, once reading passes 1 s, a system notification says the text is being read; the result's notification (or sound) follows as usual. Under X11 the pill shows beside the selection, as on macOS and Windows.
+**Alternatives:** The tray icon's blink alone (discreet, but easy to miss, and GNOME shows no tray icon without the AppIndicator extension); an undecorated pill the compositor places itself (usually mid-screen, far from the selection).
+**Why:** Wayland does not let an app place a window next to the cursor, so the pill cannot sit beside the selection there. A notification is the one visible sign every Wayland desktop shows where the user expects it.
+**Trade-offs:** A slow capture shows two notifications (reading, then the result).
+**Revisit if:** GNOME supports the layer-shell protocol, or the notification proves noisy in use.
+
+---
