@@ -99,7 +99,7 @@ pub fn show(cursor: Option<(f64, f64)>, text: &str) {
     content.addSubview(&spinner);
     content.addSubview(&label);
 
-    let (x, y) = place(cursor, (width, HEIGHT), &displays);
+    let (x, y) = place(cursor, (width, HEIGHT), &displays, 1.0);
     let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
         NSPanel::alloc(mtm),
         ns_rect(x, y, width, HEIGHT),

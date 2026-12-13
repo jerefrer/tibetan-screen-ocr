@@ -8,7 +8,7 @@ mod macos;
 #[cfg(any(windows, test))]
 mod select;
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 
 #[cfg(target_os = "macos")]
 pub use macos::{capture_region, has_screen_recording, request_screen_recording};

@@ -57,8 +57,9 @@ pub fn capture_region() -> Result<Option<Vec<u8>>, String> {
 }
 
 /// A 32-bit top-down DIB section selected into its own memory DC, so GDI blits it and Rust reads it.
-struct Dib {
-    dc: HDC,
+/// The reading pill draws into one too.
+pub(crate) struct Dib {
+    pub(crate) dc: HDC,
     bitmap: HBITMAP,
     old: HGDIOBJ,
     bits: *mut u8,
@@ -66,7 +67,7 @@ struct Dib {
 }
 
 impl Dib {
-    fn new(screen: HDC, width: i32, height: i32) -> Option<Dib> {
+    pub(crate) fn new(screen: HDC, width: i32, height: i32) -> Option<Dib> {
         // SAFETY: a zeroed BITMAPINFO with its header filled describes a 32-bit DIB; the DIB section and the
         // DC are freed in `drop`, or here when the other could not be made.
         unsafe {
@@ -107,7 +108,7 @@ impl Dib {
         }
     }
 
-    fn pixels_mut(&mut self) -> &mut [u8] {
+    pub(crate) fn pixels_mut(&mut self) -> &mut [u8] {
         // SAFETY: as in `pixels`, and `&mut self` keeps any other view away.
         unsafe {
             GdiFlush();
