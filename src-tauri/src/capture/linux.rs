@@ -1,8 +1,8 @@
-//! Linux: the desktop's own screenshot tool, asked for an interactive region. Reading the screen needs
-//! no permission from us.
+//! Linux: the Screenshot portal first (the desktop asks the user for the region, on Wayland and X11), then
+//! the desktop's own screenshot tool when no portal answers. Reading the screen needs no permission from us.
 
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 
 use crate::locale::t;
@@ -24,17 +24,110 @@ pub(crate) fn tool_commands(out: &Path) -> Vec<(&'static str, Vec<OsString>)> {
     ]
 }
 
+/// What the Screenshot portal made of the request.
+pub(crate) enum PortalOutcome {
+    Image(Vec<u8>),
+    Cancelled,
+    /// No portal service, or none that implements Screenshot: the tools may still work.
+    Unavailable,
+}
+
 /// Interactive region selection; `None` when the user cancelled.
 pub fn capture_region() -> Result<Option<Vec<u8>>, String> {
-    let tmp = tempfile::Builder::new()
-        .prefix("tso-capture-")
-        .suffix(".png")
-        .tempfile()
-        .map_err(|e| e.to_string())?
-        .into_temp_path(); // removes the file on drop, whatever happens below
-    capture_with_tools(&tmp, tool_installed, |program, args| {
-        Command::new(program).args(args).status()
+    capture_with(capture_with_portal, || {
+        let tmp = tempfile::Builder::new()
+            .prefix("tso-capture-")
+            .suffix(".png")
+            .tempfile()
+            .map_err(|e| e.to_string())?
+            .into_temp_path(); // removes the file on drop, whatever happens below
+        capture_with_tools(&tmp, tool_installed, |program, args| {
+            Command::new(program).args(args).status()
+        })
     })
+}
+
+/// The portal first; the tools only when it is unavailable. A cancel or an error never reaches them: the
+/// user would be asked for a region twice.
+pub(crate) fn capture_with(
+    portal: impl FnOnce() -> Result<PortalOutcome, String>,
+    tools: impl FnOnce() -> Result<Option<Vec<u8>>, String>,
+) -> Result<Option<Vec<u8>>, String> {
+    match portal()? {
+        PortalOutcome::Image(bytes) => Ok(Some(bytes)),
+        PortalOutcome::Cancelled => Ok(None),
+        PortalOutcome::Unavailable => {
+            crate::applog::log("capture: no screenshot portal, trying the desktop's tools");
+            tools()
+        }
+    }
+}
+
+fn capture_with_portal() -> Result<PortalOutcome, String> {
+    use ashpd::desktop::screenshot::Screenshot;
+    let request = async {
+        let response = Screenshot::request().interactive(true).modal(true).send().await?;
+        response.response()
+    };
+    // The capture already runs on its own thread, so blocking here stalls nothing.
+    let screenshot = match tauri::async_runtime::block_on(request) {
+        Ok(screenshot) => screenshot,
+        Err(ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)) => return Ok(PortalOutcome::Cancelled),
+        Err(e) if portal_missing(&e) => return Ok(PortalOutcome::Unavailable),
+        Err(e) => return Err(format!("screenshot portal: {e}")),
+    };
+    let path = file_path_from_uri(screenshot.uri().as_str())
+        .ok_or_else(|| format!("screenshot portal: unexpected address {}", screenshot.uri()))?;
+    let bytes = std::fs::read(&path).map_err(|e| format!("screenshot portal: {}: {e}", path.display()));
+    // The portal leaves its file in the user's Pictures folder: it holds what was on screen, so it goes.
+    let removed = std::fs::remove_file(&path).is_ok();
+    if removed {
+        crate::applog::log("capture: portal file removed");
+    }
+    let bytes = bytes?;
+    Ok(if bytes.is_empty() { PortalOutcome::Cancelled } else { PortalOutcome::Image(bytes) })
+}
+
+/// Whether the error says the portal service or its Screenshot interface does not exist.
+fn portal_missing(e: &ashpd::Error) -> bool {
+    use ashpd::zbus::fdo::Error as Fdo;
+    match e {
+        ashpd::Error::PortalNotFound(_) => true,
+        ashpd::Error::Zbus(ashpd::zbus::Error::FDO(fdo)) => matches!(
+            **fdo,
+            Fdo::ServiceUnknown(_) | Fdo::UnknownInterface(_) | Fdo::UnknownMethod(_) | Fdo::UnknownObject(_)
+        ),
+        ashpd::Error::Zbus(ashpd::zbus::Error::MethodError(name, ..)) => matches!(
+            name.as_str(),
+            "org.freedesktop.DBus.Error.ServiceUnknown"
+                | "org.freedesktop.DBus.Error.UnknownInterface"
+                | "org.freedesktop.DBus.Error.UnknownMethod"
+                | "org.freedesktop.DBus.Error.UnknownObject"
+        ),
+        _ => false,
+    }
+}
+
+/// The path of a `file://` address, percent-decoded; anything else is not ours to read.
+pub(crate) fn file_path_from_uri(uri: &str) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    let rest = uri.strip_prefix("file://")?;
+    // `file://host/path` is possible in theory; the portal always sends an empty host.
+    let path = rest.strip_prefix('/').map(|p| format!("/{p}"))?;
+    let raw = path.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'%' {
+            let hex = std::str::from_utf8(raw.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(raw[i]);
+            i += 1;
+        }
+    }
+    Some(PathBuf::from(OsString::from_vec(out)))
 }
 
 /// Whether `program` is an executable file in one of the `PATH` folders.
@@ -82,6 +175,61 @@ mod tests {
 
     fn ok() -> std::io::Result<ExitStatus> {
         Ok(ExitStatus::from_raw(0))
+    }
+
+    #[test]
+    fn should_decode_spaces_when_the_uri_is_percent_encoded() {
+        let path = file_path_from_uri("file:///home/a/Pictures/Screenshot%20from%202026.png");
+        assert_eq!(path, Some(PathBuf::from("/home/a/Pictures/Screenshot from 2026.png")));
+    }
+
+    #[test]
+    fn should_refuse_when_the_uri_is_not_a_file() {
+        assert_eq!(file_path_from_uri("https://x/y.png"), None);
+        assert_eq!(file_path_from_uri("file://host/y.png"), None);
+        assert_eq!(file_path_from_uri("file:///a%2"), None);
+    }
+
+    #[test]
+    fn should_fall_back_to_tools_only_when_the_portal_is_unavailable() {
+        for (outcome, expected, tools_ran) in [
+            (PortalOutcome::Cancelled, Ok(None), false),
+            (PortalOutcome::Image(b"png".to_vec()), Ok(Some(b"png".to_vec())), false),
+            (PortalOutcome::Unavailable, Ok(Some(b"tool".to_vec())), true),
+        ] {
+            let mut ran = false;
+            let result = capture_with(
+                || Ok(outcome),
+                || {
+                    ran = true;
+                    Ok(Some(b"tool".to_vec()))
+                },
+            );
+            assert_eq!((result, ran), (expected, tools_ran));
+        }
+    }
+
+    #[test]
+    fn should_not_run_the_tools_when_the_portal_fails() {
+        let mut ran = false;
+        let result = capture_with(
+            || Err("boom".into()),
+            || {
+                ran = true;
+                Ok(None)
+            },
+        );
+        assert_eq!((result, ran), (Err("boom".to_owned()), false));
+    }
+
+    #[test]
+    fn should_treat_a_missing_service_as_unavailable_when_classifying_portal_errors() {
+        use ashpd::zbus::fdo::Error as Fdo;
+        let missing = ashpd::Error::Zbus(ashpd::zbus::Error::FDO(Box::new(Fdo::ServiceUnknown("x".into()))));
+        let denied = ashpd::Error::Zbus(ashpd::zbus::Error::FDO(Box::new(Fdo::AccessDenied("x".into()))));
+        assert!(portal_missing(&missing));
+        assert!(!portal_missing(&denied));
+        assert!(!portal_missing(&ashpd::Error::NoResponse));
     }
 
     #[test]

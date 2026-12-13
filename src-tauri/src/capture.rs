@@ -2,7 +2,8 @@
 //!
 //! - macOS: the system's own tool, `screencapture -i`, behind the Screen Recording permission.
 //! - Windows: our own overlay over a frozen image of the screens (see `select` and `windows`).
-//! - Linux: the desktop's screenshot tool (`gnome-screenshot`, `spectacle` or `maim`).
+//! - Linux: the Screenshot portal, then the desktop's screenshot tool (`gnome-screenshot`, `spectacle` or
+//!   `maim`) when no portal answers.
 
 #[cfg(target_os = "linux")]
 mod linux;
