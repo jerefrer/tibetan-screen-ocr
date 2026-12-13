@@ -355,3 +355,145 @@ body.update.compact { height: auto; }
 body.update.compact .update-foot { margin-top: 14px; }
 .update-foot .check { display: flex; align-items: center; gap: 6px; }
 .update-foot .check input { margin: 0; }
+
+/* ---------------------------------------------------------------------------------------------------------
+   Windows 11 skin (Fluent), over the same markup: Segoe UI, 4 px controls with a darker bottom edge, and in
+   Settings a plain navigation list (an accent bar marks the section) beside a page of one card per setting.
+   `i18n.ts` puts `os-windows` on the root. Light theme only, like the rest.
+   --------------------------------------------------------------------------------------------------------- */
+.os-windows {
+  --bg: #f3f3f3;
+  --group: #ffffff;
+  --group-border: #e5e5e5;
+  --hairline: #ebebeb;
+  --text: #1b1b1b;
+  --muted: #5f5f5f;
+  --control: #fbfbfb;
+  --control-border: rgba(0, 0, 0, 0.08);
+  --control-edge: rgba(0, 0, 0, 0.2);
+  --control-pressed: #f0f0f0;
+  --track-off: rgba(0, 0, 0, 0.12);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --display-font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+.os-windows body { font-size: 14px; -webkit-font-smoothing: auto; }
+.os-windows h1 { font-family: var(--display-font); font-size: 20px; letter-spacing: 0; }
+.os-windows h2 { font-size: 14px; }
+.os-windows section, .os-windows .group, .os-windows ul, .os-windows details { border-radius: 6px; }
+.os-windows .help { font-size: 12px; }
+.os-windows .status-line { font-size: 12px; }
+
+.os-windows button, .os-windows input.keys, .os-windows select {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-bottom-color: var(--control-edge);
+  border-radius: 4px;
+  background-color: var(--control);
+  box-shadow: none;
+}
+.os-windows button:active:not(:disabled) { background-color: var(--control-pressed); color: var(--muted); }
+.os-windows button.primary { background: var(--accent-strong, #b85a12); border-color: rgba(0, 0, 0, 0.1); color: #ffffff; }
+.os-windows button.primary:active:not(:disabled) { background: #9e4d0f; color: rgba(255, 255, 255, 0.8); }
+.os-windows button:focus-visible, .os-windows .switch input:focus-visible + span {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.os-windows input.keys:focus {
+  border-bottom: 2px solid var(--accent-strong, #b85a12);
+  padding-bottom: 0;
+  box-shadow: none;
+}
+/* A combo box: the native pop-up keeps its list, the closed control gets Fluent's chevron. */
+.os-windows select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235f5f5f' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+.os-windows .controls select { width: 150px; }
+
+/* Fluent's toggle: an outlined track with a dark knob when off, the accent with a white knob when on. */
+.os-windows .switch { width: 40px; height: 20px; }
+.os-windows .switch span { border-radius: 10px; background: #ffffff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.os-windows .switch span::before {
+  top: 4px;
+  left: 4px;
+  width: 12px;
+  height: 12px;
+  background: rgba(0, 0, 0, 0.6);
+  box-shadow: none;
+}
+.os-windows .switch input:checked + span { background: var(--accent-strong, #b85a12); box-shadow: none; }
+.os-windows .switch input:checked + span::before { transform: translateX(20px); background: #ffffff; }
+.os-windows progress, .os-windows progress::-webkit-progress-bar { height: 4px; border-radius: 2px; }
+
+/* Settings: no traffic lights to clear, the navigation sits on the window, the page on a lighter layer. */
+.os-windows body.settings { background: var(--bg); }
+.os-windows .settings .sidebar { flex-basis: 220px; margin: 0; padding: 8px 6px 10px; border-radius: 0; background: none; }
+.os-windows .settings .nav { gap: 3px; }
+.os-windows .settings .nav-item {
+  position: relative;
+  gap: 12px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+}
+.os-windows .settings .nav-item:hover { background: rgba(0, 0, 0, 0.04); }
+.os-windows .settings .nav-item.selected { background: rgba(0, 0, 0, 0.06); color: var(--text); }
+.os-windows .settings .nav-item.selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--accent-strong);
+}
+.os-windows .tile { width: 16px; height: 16px; border-radius: 0; background: none; }
+.os-windows .tile svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.5; }
+.os-windows .sidebar-foot { margin-left: 12px; font-size: 12px; }
+
+.os-windows .settings .content {
+  padding: 0 24px 20px 20px;
+  background: #f9f9f9;
+  border-top: 1px solid var(--group-border);
+  border-left: 1px solid var(--group-border);
+  border-top-left-radius: 8px;
+}
+.os-windows .settings .pane h1 { margin: 0 0 14px; padding: 16px 0 0; font-size: 26px; font-weight: 600; }
+.os-windows .settings .group { margin: 0 0 14px; background: none; border: 0; border-radius: 0; }
+.os-windows .settings .row {
+  min-height: 62px;
+  margin: 0 0 4px;
+  padding: 10px 16px;
+  background: var(--group);
+  border: 1px solid var(--group-border);
+  border-radius: 6px;
+}
+.os-windows .settings .row + .row { border-top: 1px solid var(--group-border); }
+.os-windows .settings .group-note { margin: -6px 2px 14px; font-size: 12px; }
+.os-windows .settings .sound-heading { margin: 18px 2px 6px; }
+.os-windows .settings .sound-heading h2 { font-size: 14px; }
+
+/* Sound choices: a card of 4 px buttons, the chosen one in the accent. */
+.os-windows .settings .group.chips { padding: 12px 16px; background: var(--group); border: 1px solid var(--group-border); border-radius: 6px; }
+.os-windows .chip {
+  min-height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--control-border);
+  border-bottom-color: var(--control-edge);
+  border-radius: 4px;
+  background: var(--control);
+  box-shadow: none;
+  font-size: 14px;
+}
+.os-windows .chip[aria-checked="true"] { background: var(--accent-strong); border-color: rgba(0, 0, 0, 0.1); color: #ffffff; }
+.os-windows .chip-add { background: none; border-style: dashed; border-color: rgba(0, 0, 0, 0.35); }
+.os-windows .chip-remove { min-height: 0; padding: 0; border: 0; border-radius: 50%; background: #5f5f5f; }

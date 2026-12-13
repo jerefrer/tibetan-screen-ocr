@@ -97,8 +97,16 @@ export function formatBytes(n: number): string {
   return `${Math.round(n / 1e6)} MB`;
 }
 
+/// The OS this window runs on. `style.css` skins every window by the `os-…` class it puts on the root.
+export const os: "mac" | "windows" | "linux" = navigator.userAgent.includes("Windows")
+  ? "windows"
+  : navigator.userAgent.includes("Mac")
+    ? "mac"
+    : "linux";
+document.documentElement.classList.add(`os-${os}`);
+
 /// Whether this window runs on macOS, whose shortcuts are shown with symbols.
-export const isMac = navigator.userAgent.includes("Mac");
+export const isMac = os === "mac";
 
 /// Show the accelerator ("CommandOrControl+Alt+T") as this OS shows shortcuts: "⌘⌥T" on macOS, "Ctrl+Alt+T"
 /// elsewhere, where Command is the Windows key.
