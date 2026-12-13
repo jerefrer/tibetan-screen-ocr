@@ -14,6 +14,8 @@ mod open;
 mod pill;
 mod release_notes;
 mod settings;
+#[cfg(target_os = "linux")]
+mod shortcut_linux;
 mod tray;
 mod updates;
 mod windows;

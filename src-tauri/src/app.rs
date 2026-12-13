@@ -306,6 +306,9 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::save_settings,
             commands::pause_shortcut,
             commands::resume_shortcut,
+            commands::shortcut_support,
+            commands::capture_command,
+            commands::portal_shortcut,
             commands::model_status,
             commands::start_download,
             commands::pause_download,
@@ -346,7 +349,12 @@ pub fn run(args: Vec<String>) -> ExitCode {
                 path,
                 capturing: Arc::new(AtomicBool::new(false)),
             });
-            if let Err(e) = handle.global_shortcut().register(shortcut.as_str()) {
+            #[cfg(target_os = "linux")]
+            crate::shortcut_linux::start(&handle, &shortcut);
+            // Under Wayland the desktop owns the keys: the plugin has nothing to register.
+            if commands::shortcut_support() == "app"
+                && let Err(e) = handle.global_shortcut().register(shortcut.as_str())
+            {
                 eprintln!("tibetan-screen-ocr: shortcut {shortcut}: {e}");
                 applog::log(&format!("shortcut: cannot register {shortcut}: {e}"));
                 notify(&handle, t_with("notify.shortcut_failed", &[("shortcut", &shortcut)]));

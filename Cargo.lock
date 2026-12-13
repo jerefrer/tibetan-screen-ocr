@@ -4642,6 +4642,7 @@ dependencies = [
  "block2",
  "chrono",
  "core-graphics",
+ "futures-util",
  "image",
  "objc2",
  "objc2-app-kit",

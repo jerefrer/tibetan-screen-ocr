@@ -31,11 +31,24 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 let modelReady = false;
 let screenReady = false;
 let shortcut = "";
+/// How the capture shortcut is set (see the settings window): under "system" the user binds `command`.
+let support: "app" | "portal" | "system" = "app";
+let command = "";
+/// The keys a Wayland desktop reports for the shortcut; null until it has bound them.
+let portalTrigger: string | null = null;
 
 function refreshReady(): void {
   const ready = $("ready");
   ready.hidden = !(modelReady && screenReady);
-  ready.textContent = t("first_run.ready", { shortcut: prettyShortcut(shortcut) });
+  if (support === "system") {
+    ready.textContent = t("first_run.ready_system", { hint: t("settings.shortcut_system_hint") });
+    const code = document.createElement("code");
+    code.className = "command";
+    code.textContent = command;
+    ready.append(code);
+    return;
+  }
+  ready.textContent = t("first_run.ready", { shortcut: portalTrigger ?? prettyShortcut(shortcut) });
 }
 
 function showProgress(p: Progress): void {
@@ -91,6 +104,15 @@ async function pollScreenRecording(): Promise<void> {
 async function main(): Promise<void> {
   await loadLocale();
   shortcut = (await invoke<Settings>("get_settings")).shortcut;
+  support = await invoke<typeof support>("shortcut_support");
+  if (support === "system") command = await invoke<string>("capture_command");
+  if (support === "portal") {
+    portalTrigger = await invoke<string | null>("portal_shortcut");
+    await listen<string | null>("portal-trigger", (trigger) => {
+      portalTrigger = trigger;
+      refreshReady();
+    });
+  }
   await listen<Progress>("download-progress", showProgress);
 
   const model = await invoke<ModelStatus>("model_status");

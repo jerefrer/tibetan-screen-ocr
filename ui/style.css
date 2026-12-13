@@ -91,6 +91,22 @@ select {
 .radios label { display: flex; align-items: center; gap: 6px; }
 .radios input { margin: 0; }
 
+/* The command a desktop's keyboard settings must run: selectable, wrapping, and copyable whole. */
+code.command {
+  display: block;
+  margin: 6px 0 0;
+  padding: 4px 8px;
+  font: 12px ui-monospace, Menlo, monospace;
+  color: var(--text);
+  background: var(--control);
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  -webkit-user-select: all;
+  user-select: all;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
 /* The shortcut recorder. */
 input.keys {
   flex: 0 0 auto;
