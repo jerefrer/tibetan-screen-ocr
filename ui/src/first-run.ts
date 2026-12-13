@@ -1,4 +1,16 @@
-import { clearTitleBar, closeWindow, formatBytes, invoke, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
+import {
+  clearTitleBar,
+  closeWindow,
+  formatBytes,
+  invoke,
+  isMac,
+  listen,
+  loadLocale,
+  prettyShortcut,
+  resizeWindow,
+  revealWindow,
+  t,
+} from "./i18n";
 
 interface Progress {
   downloaded: number;
@@ -100,10 +112,25 @@ async function main(): Promise<void> {
   $("open-screen").addEventListener("click", () => void invoke("open_screen_recording_settings"));
   $("close").addEventListener("click", () => void closeWindow());
 
-  await pollScreenRecording();
-  await clearTitleBar();
-  await revealWindow();
-  setInterval(() => void pollScreenRecording(), 1500);
+  if (isMac) {
+    await pollScreenRecording();
+    await clearTitleBar();
+    await revealWindow();
+    setInterval(() => void pollScreenRecording(), 1500);
+  } else {
+    await dropScreenStep();
+    await revealWindow();
+  }
+}
+
+/// Only macOS asks permission to read the screen: elsewhere the step goes, and the window loses its height.
+async function dropScreenStep(): Promise<void> {
+  const bottom = (): number => $("close").getBoundingClientRect().bottom;
+  const before = bottom();
+  $("screen-step").hidden = true;
+  screenReady = true;
+  refreshReady();
+  await resizeWindow(window.innerWidth, window.innerHeight - (before - bottom()));
 }
 
 void main();

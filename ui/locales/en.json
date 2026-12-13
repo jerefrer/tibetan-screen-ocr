@@ -46,6 +46,7 @@
   "first_run.intro": "Press the shortcut, drag over any Tibetan text on screen, and the recognised text is copied to your clipboard. Everything runs on this Mac: nothing you capture is sent anywhere.",
   "first_run.intro#windows": "Press the shortcut, drag over any Tibetan text on screen, and the recognised text is copied to your clipboard. Everything runs on this computer: nothing you capture is sent anywhere.",
   "first_run.model_heading": "1. Download the OCR model",
+  "first_run.model_heading#windows": "Download the OCR model",
   "first_run.model_text": "The model is a one-time download of about 1.1 GB. You can pause and resume it, and it continues where it stopped if the connection drops.",
   "first_run.download": "Download the model",
   "first_run.pause": "Pause",
