@@ -47,6 +47,13 @@ const SCREENSHOT_PATH: &str = "";
 const SYSTEM_SOUNDS_DIR: &str = r"C:\Windows\Media";
 #[cfg(windows)]
 const SYSTEM_EXTENSION: &str = "wav";
+// Linux has no screenshot sound, and no system sounds folder is listed yet: both resolve to nothing.
+#[cfg(target_os = "linux")]
+const SCREENSHOT_PATH: &str = "";
+#[cfg(target_os = "linux")]
+const SYSTEM_SOUNDS_DIR: &str = "";
+#[cfg(target_os = "linux")]
+const SYSTEM_EXTENSION: &str = "wav";
 
 /// The folder of the app's own sounds, inside the bundle's resources; set once at startup.
 static APP_SOUNDS_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -217,6 +224,10 @@ fn play_file(path: &Path) {
         );
     }
 }
+
+/// Linux: playback comes with the sound task; until then a sound is silence, as an unknown one is.
+#[cfg(target_os = "linux")]
+fn play_file(_path: &Path) {}
 
 /// What to do once a capture has ended.
 #[derive(Debug, Clone, PartialEq)]

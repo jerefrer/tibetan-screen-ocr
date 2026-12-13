@@ -2,7 +2,10 @@
 //!
 //! - macOS: the system's own tool, `screencapture -i`, behind the Screen Recording permission.
 //! - Windows: our own overlay over a frozen image of the screens (see `select` and `windows`).
+//! - Linux: the desktop's screenshot tool (`gnome-screenshot`, `spectacle` or `maim`).
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(windows, test))]
@@ -10,6 +13,8 @@ mod select;
 #[cfg(windows)]
 pub(crate) mod windows;
 
+#[cfg(target_os = "linux")]
+pub use linux::capture_region;
 #[cfg(target_os = "macos")]
 pub use macos::{capture_region, has_screen_recording, request_screen_recording};
 #[cfg(windows)]
@@ -23,4 +28,14 @@ pub fn has_screen_recording() -> bool {
 
 /// Windows needs no permission to read the screen.
 #[cfg(windows)]
+pub fn request_screen_recording() {}
+
+/// Linux needs no permission to read the screen.
+#[cfg(target_os = "linux")]
+pub fn has_screen_recording() -> bool {
+    true
+}
+
+/// Linux needs no permission to read the screen.
+#[cfg(target_os = "linux")]
 pub fn request_screen_recording() {}

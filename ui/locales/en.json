@@ -37,6 +37,7 @@
   "error.server": "{detail} (server log: {log})",
   "error.screencapture_run": "Cannot run screencapture: {detail}",
   "error.screencapture_failed": "screencapture failed ({status})",
+  "error.no_screenshot_tool": "No screenshot tool was found. Install xdg-desktop-portal-gnome (GNOME) or xdg-desktop-portal-kde (KDE), or one of gnome-screenshot, spectacle or maim.",
   "error.overlay": "Cannot show the selection: {detail}",
   "first_run.title": "Welcome to Tibetan Screen OCR",
   "settings.title": "Tibetan Screen OCR Settings",
