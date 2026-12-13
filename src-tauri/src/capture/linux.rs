@@ -85,7 +85,11 @@ fn capture_with_portal() -> Result<PortalOutcome, String> {
         crate::applog::log("capture: portal file removed");
     }
     let bytes = bytes?;
-    Ok(if bytes.is_empty() { PortalOutcome::Cancelled } else { PortalOutcome::Image(bytes) })
+    Ok(if bytes.is_empty() {
+        PortalOutcome::Cancelled
+    } else {
+        PortalOutcome::Image(bytes)
+    })
 }
 
 /// Whether the error says the portal service or its Screenshot interface does not exist.
