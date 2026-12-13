@@ -126,7 +126,9 @@ jobs:
           name="$(basename "$TRIAL")"
           curl -fsSL --retry 3 -H "Authorization: Bearer $HF_TOKEN" -o "spike/gguf/$name" "$REPO/$TRIAL"
           sum="$(command -v sha256sum || echo 'shasum -a 256')"
-          (cd spike/gguf && echo "$TRIAL_SHA256  $name" | $sum -c)
+          # From a file: the BSD sha256sum on macOS runners does not read the list from stdin.
+          echo "$TRIAL_SHA256  $name" > "$RUNNER_TEMP/trial.sha256"
+          (cd spike/gguf && $sum -c "$RUNNER_TEMP/trial.sha256")
           echo "#### Trial mmproj: $name" >> "$GITHUB_STEP_SUMMARY"
           BENCH_MMPROJ="spike/gguf/$name" bench/run.sh | tee "$RUNNER_TEMP/trial.txt"
           sed 's/^/    /' "$RUNNER_TEMP/trial.txt" >> "$GITHUB_STEP_SUMMARY"
