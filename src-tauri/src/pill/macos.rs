@@ -10,8 +10,8 @@ use objc2::rc::Retained;
 use objc2::runtime::Bool;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSBezierPath, NSColor, NSControlSize, NSFont, NSFontWeightMedium, NSImage, NSImageResizingMode,
-    NSPanel, NSProgressIndicator, NSProgressIndicatorStyle, NSScreen, NSStatusWindowLevel, NSTextField, NSView,
+    NSBackingStoreType, NSBezierPath, NSColor, NSControlSize, NSFont, NSFontWeightMedium, NSImage, NSPanel,
+    NSProgressIndicator, NSProgressIndicatorStyle, NSScreen, NSStatusWindowLevel, NSTextField, NSView,
     NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
     NSWindowCollectionBehavior, NSWindowStyleMask,
 };
@@ -152,7 +152,9 @@ fn rounded_mask(radius: f64) -> Retained<NSImage> {
         bottom: radius,
         right: radius,
     });
-    image.setResizingMode(NSImageResizingMode::Stretch);
+    // The resizing mode stays at its default, stretch, which AppKit requires of a window's corner mask (it
+    // throws otherwise). Not set explicitly: objc2-app-kit 0.3.2 swaps `Stretch` and `Tile` on both Intel
+    // and Apple Silicon, so `NSImageResizingMode::Stretch` asks for tiling and the app aborts.
     image
 }
 
