@@ -25,6 +25,55 @@ const MANIFEST_FILE: &str = "manifest.json";
 pub struct Manifest {
     pub version: String,
     pub files: Vec<ManifestFile>,
+    /// Files that replace one of `files` on some processors. App versions before this field ignore it and
+    /// download `files`, so those must suit every machine those versions run on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternatives: Vec<Alternative>,
+}
+
+/// A file that replaces one of the manifest's `files` on processors without a given feature: an f16
+/// vision encoder runs about six times slower on an x86 CPU without F16C than its Q8_0/F32 equivalent,
+/// which is in turn a little slower where F16C exists.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Alternative {
+    /// The name of the `files` entry it replaces.
+    pub replaces: String,
+    /// The feature whose absence selects it, as [`cpu_has`] names it.
+    pub when_cpu_lacks: String,
+    pub file: ManifestFile,
+}
+
+impl Manifest {
+    /// The files this machine downloads: each alternative takes its file's place when `has` says the CPU
+    /// lacks its feature (the first one that applies wins). The result lists no alternatives.
+    pub fn for_cpu(&self, has: impl Fn(&str) -> bool) -> Manifest {
+        let files = self
+            .files
+            .iter()
+            .map(|f| {
+                self.alternatives
+                    .iter()
+                    .find(|a| a.replaces == f.name && !has(&a.when_cpu_lacks))
+                    .map_or_else(|| f.clone(), |a| a.file.clone())
+            })
+            .collect();
+        Manifest {
+            version: self.version.clone(),
+            files,
+            alternatives: Vec::new(),
+        }
+    }
+}
+
+/// Whether this machine's CPU has `feature`. Only `f16c` is known, and only x86 CPUs can lack it (Apple
+/// Silicon converts f16 natively). An unknown feature counts as present, so a manifest written for a later
+/// app version leaves this one on the listed files.
+pub fn cpu_has(feature: &str) -> bool {
+    match feature {
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        "f16c" => std::arch::is_x86_feature_detected!("f16c"),
+        _ => true,
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -101,6 +150,20 @@ fn validate(m: &Manifest) -> Result<(), ModelError> {
         }
         if !seen.insert(f.name.as_str()) {
             return Err(ModelError::BadManifest(format!("duplicate file name {:?}", f.name)));
+        }
+    }
+    for a in &m.alternatives {
+        let name = &a.file.name;
+        if !safe_component(name) || *name == MANIFEST_FILE || seen.contains(name.as_str()) {
+            return Err(ModelError::BadManifest(format!(
+                "unsafe alternative file name {name:?}"
+            )));
+        }
+        if !m.files.iter().any(|f| f.name == a.replaces) {
+            return Err(ModelError::BadManifest(format!(
+                "alternative {name:?} replaces {:?}, which the manifest does not list",
+                a.replaces
+            )));
         }
     }
     Ok(())
@@ -368,6 +431,87 @@ pub fn resolve_model_dir(root: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn file(name: &str) -> ManifestFile {
+        ManifestFile {
+            name: name.into(),
+            size: 1,
+            sha256: "00".into(),
+        }
+    }
+
+    fn manifest_with_f16c_alternative() -> Manifest {
+        Manifest {
+            version: "1.0.0".into(),
+            files: vec![file("text.gguf"), file("mmproj-f16.gguf")],
+            alternatives: vec![Alternative {
+                replaces: "mmproj-f16.gguf".into(),
+                when_cpu_lacks: "f16c".into(),
+                file: file("mmproj-q8.gguf"),
+            }],
+        }
+    }
+
+    fn names(m: &Manifest) -> Vec<&str> {
+        m.files.iter().map(|f| f.name.as_str()).collect()
+    }
+
+    #[test]
+    fn should_swap_in_the_alternative_when_the_cpu_lacks_its_feature() {
+        let m = manifest_with_f16c_alternative();
+
+        let chosen = m.for_cpu(|feature| feature != "f16c");
+
+        assert_eq!(names(&chosen), ["text.gguf", "mmproj-q8.gguf"]);
+    }
+
+    #[test]
+    fn should_keep_the_listed_files_when_the_cpu_has_the_feature() {
+        let m = manifest_with_f16c_alternative();
+
+        let chosen = m.for_cpu(|_| true);
+
+        assert_eq!(names(&chosen), ["text.gguf", "mmproj-f16.gguf"]);
+    }
+
+    #[test]
+    fn should_drop_the_alternatives_from_the_chosen_manifest() {
+        let m = manifest_with_f16c_alternative();
+
+        let chosen = m.for_cpu(|_| false);
+
+        assert!(chosen.alternatives.is_empty());
+    }
+
+    #[test]
+    fn should_treat_an_unknown_cpu_feature_as_present() {
+        assert!(cpu_has("a-feature-this-app-does-not-know"));
+    }
+
+    #[test]
+    fn should_read_a_manifest_without_alternatives() {
+        let json = r#"{"version":"1.0.0","files":[{"name":"a.gguf","size":1,"sha256":"00"}]}"#;
+
+        let m: Manifest = serde_json::from_str(json).unwrap();
+
+        assert!(m.alternatives.is_empty());
+    }
+
+    #[test]
+    fn should_reject_an_alternative_for_a_file_the_manifest_does_not_list() {
+        let mut m = manifest_with_f16c_alternative();
+        m.alternatives[0].replaces = "missing.gguf".into();
+
+        assert!(matches!(validate(&m), Err(ModelError::BadManifest(_))));
+    }
+
+    #[test]
+    fn should_reject_an_alternative_with_an_unsafe_name() {
+        let mut m = manifest_with_f16c_alternative();
+        m.alternatives[0].file.name = "../evil.gguf".into();
+
+        assert!(matches!(validate(&m), Err(ModelError::BadManifest(_))));
+    }
 
     #[test]
     fn should_resolve_file_url_next_to_manifest() {

@@ -310,3 +310,12 @@
 **Revisit if:** The app moves to an installer that can install the redistributable, or Microsoft drops app-local deployment.
 
 ---
+
+## 2026-12-13 — The vision encoder file depends on the processor
+**Chosen:** User decision: the manifest keeps the f16 vision encoder in `files` and lists a Q8_0 encoder whose `ffn_down` tensors are F32 as an `alternatives` entry for CPUs without F16C. The app checks the CPU at download time (`is_x86_feature_detected!("f16c")`; always present on Apple Silicon) and downloads the alternative in place of the f16 file. App versions without the field ignore it and keep downloading `files`.
+**Alternatives:** The Q8_0/F32 encoder for every PC; the f16 encoder everywhere; a plain Q8_0 encoder (its 27 `ffn_down` tensors stay F16, since their 4304 columns are not a multiple of 32).
+**Why:** Measured on 120 images and on a real PC. On an i7-2760QM (Sandy Bridge, no F16C) a short line took 95 s with f16, 39 s with plain Q8_0 and 16 s with the Q8_0/F32 file: without F16C every f16 value is converted in software. Where F16C exists the Q8_0/F32 file is slower (GitHub Windows runner, CPU: 8.83 vs 7.75 s/image; Apple Silicon Metal: 0.97 vs 0.71 s/image). Accuracy is unchanged (core CER 3.65–3.92%, gate 4.5%; 2 of 120 outputs differ on Metal).
+**Trade-offs:** A second encoder file to produce, upload and keep in step with the f16 one. The choice is made once, at download: a model copied from another machine is not swapped, and there is no automatic model update yet.
+**Revisit if:** Model updates become automatic (re-check the choice then), a quantization is found that is as fast as f16 with F16C, or llama.cpp gains a fast f16 path for CPUs without F16C.
+
+---
