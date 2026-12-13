@@ -84,6 +84,7 @@
   "settings.sounds_hint": "Click a sound to hear it and pick it.",
   "settings.custom_sound": "Custom sound…",
   "settings.custom_sounds_hint": "Your own sounds (AIFF, WAV, MP3, M4A or CAF, up to 5 seconds) appear in both lists. Point at one and click × to remove it.",
+  "settings.custom_sounds_hint#windows": "Your own sounds (WAV, up to 5 seconds) appear in both lists. Point at one and click × to remove it.",
   "settings.remove_sound": "Remove {name}",
   "settings.idle": "Unload the model after",
   "settings.idle_hint": "Time without a capture. The loaded model uses about 1.5 GB of memory.",
