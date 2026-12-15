@@ -112,7 +112,11 @@ esac
 
 build="$src/build-$triple"
 cmake -S "$src" -B "$build" "${cmake_args[@]}"
-cmake --build "$build" --config Release --target llama-server -j
+# A bare -j starts a compile per file at once: with the 20-odd CPU variants of the Linux build that
+# exhausts a runner's memory, so Linux gets one job per core.
+jobs=""
+case "$triple" in *linux*) jobs="$(nproc)" ;; esac
+cmake --build "$build" --config Release --target llama-server -j $jobs
 
 exe=""
 case "$triple" in *windows*) exe=".exe" ;; esac
