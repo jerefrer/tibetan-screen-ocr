@@ -6,9 +6,9 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 
 ## Tasks
 - [ ] Windows capture through our own selection overlay over a frozen image of the screens (the Snipping Tool route was dropped: see DECISIONS.md, 2026-12-12)
-- [x] Linux capture via the xdg-desktop-portal Screenshot portal, X11 fallbacks (gnome-screenshot, spectacle, maim); built, CI green; awaiting Jérémy's VM test
-- [x] Wayland shortcut via the GlobalShortcuts portal, or first-run instructions to bind `--capture`; built, CI green; awaiting Jérémy's VM test
-- [x] CI: extend the Phase 2 release workflow with patched `llama-server` per remaining triple (CPU), Tauri bundles (Intel .dmg, NSIS, AppImage, .deb); the Linux job is built and green in the test build, no release made yet
+- [ ] Linux capture via the xdg-desktop-portal Screenshot portal, X11 fallbacks (gnome-screenshot, spectacle, maim); built, CI green; awaiting Jérémy's VM test
+- [ ] Wayland shortcut via the GlobalShortcuts portal, or first-run instructions to bind `--capture`; built, CI green; awaiting Jérémy's VM test
+- [ ] CI: extend the Phase 2 release workflow with patched `llama-server` per remaining triple (CPU), Tauri bundles (Intel .dmg, NSIS, AppImage, .deb); the release workflow's Linux job has not run yet (no tag), the Linux test build is green
 - [x] CI: bench gate on CPU (macOS Intel, Windows, Linux)
 - [ ] Portable server builds for the remaining triples: `GGML_NATIVE=OFF` with an explicit CPU baseline per triple; real cross-compilation for `x86_64-apple-darwin`
 - [x] Linux: pass the server's API key outside the command line (visible in `/proc`): `--api-key-file`, every OS
@@ -20,9 +20,9 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - [ ] Decide the minimum macOS: 12 today (no recorded reason); 11 would add the 2013–2014 iMacs and MacBooks if the UI runs in their WebKit
 - [x] Every `llama-server` slice targets the app's minimum macOS (0.3.0's declared macOS 26: it would not start on macOS 12–15)
 - [x] Settings window skin on Windows: Windows 11 Fluent (navigation on the left, one card per setting), per the canvas https://claude.ai/artifact/1mhV2nZEQV9xjS2U9HoAeJ (artboard C)
-- [x] Settings window skin on Linux: GNOME/Adwaita (view switcher in the header bar, boxed lists), per the same canvas (artboard E); checked in a browser, awaiting Jérémy's VM test
+- [ ] Settings window skin on Linux: GNOME/Adwaita (view switcher in the header bar, boxed lists), per the same canvas (artboard E); checked in a browser, awaiting Jérémy's VM test
 - [x] Feedback sounds on Windows: `PlaySound`, the Windows Media sounds, WAV-only import with a duration read from the WAV header
-- [x] Feedback sounds on Linux: a player (`pw-play`, `paplay`, `aplay`), the freedesktop sound theme, the formats that player reads
+- [ ] Feedback sounds on Linux: a player (`pw-play`, `paplay`, `aplay`), the freedesktop sound theme, the formats that player reads; built, CI green; awaiting Jérémy's VM test
 
 ## Acceptance Criteria
 - Bundles build in CI for all four triples

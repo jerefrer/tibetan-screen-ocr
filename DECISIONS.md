@@ -338,12 +338,10 @@
 
 ---
 
----
-
 ## 2026-12-15 — Linux capture goes through the Screenshot portal first, and its file is deleted
 **Chosen:** Under Linux the app asks xdg-desktop-portal's Screenshot portal (interactive, modal) for the region, reads the file the portal returns and deletes it. Only a missing portal sends the capture to the tools (`gnome-screenshot`, `spectacle`, `maim`, the first installed): no portal on the bus, no session bus, or a `Response(Other)` answer. A cancelled response ends the capture; any other portal error is an error, never a fall-through to the tools.
 **Alternatives:** The tools first (they differ per desktop and X11-only ones do nothing under Wayland); our own overlay over a frozen screen image, as on Windows (Wayland gives apps no screen contents without the portal); keeping the portal's file.
-**Why:** The portal is the one route that works on GNOME and KDE under Wayland and X11 and asks the user's consent in the desktop's own UI. It saves the screenshot into the user's Pictures folder, so leaving it would keep a copy of whatever was on screen, which the app has no reason to keep; the file is removed even if reading it fails, and a failed removal is logged. `Response(Other)` falls back because some portal backends answer it when they lack the interactive mode.
+**Why:** The portal is the one route that works on GNOME and KDE under Wayland and X11 and asks the user's consent in the desktop's own UI. It saves the screenshot into the user's Pictures folder, so leaving it would keep a copy of whatever was on screen, which the app has no reason to keep; the file is removed even if reading it fails, and a failed removal is logged. `Response(Other)` falls back as a design choice: a backend may answer it when it cannot serve the request, and the tools are then the only route left.
 **Trade-offs:** Not exercised against a real portal yet (unit tests and source reading only); a desktop's own screenshot UI shows instead of our selection overlay; a crash between the portal's write and our delete leaves a file in Pictures.
 **Revisit if:** The VM test shows a desktop where `Response(Other)` hides a real failure, or portal backends stop writing files to Pictures.
 
@@ -359,7 +357,7 @@
 ---
 
 ## 2026-12-15 — ubuntu-22.04 is the Linux build floor
-**Chosen:** Linux bundles are built and tested on `ubuntu-22.04` (glibc 2.35, webkit2gtk-4.1). They run on Ubuntu 22.04+, Debian 12+ and Fedora 38+.
+**Chosen:** Linux bundles are built and tested on `ubuntu-22.04` (glibc 2.35, webkit2gtk-4.1). They are expected to run on distributions with glibc 2.35+ and webkit2gtk-4.1, such as Ubuntu 22.04+; not tested on others.
 **Alternatives:** `ubuntu-24.04` (newer toolchain, but the bundles would need glibc 2.39); a container with an older distribution; Flatpak.
 **Why:** A binary needs a glibc at least as new as the one it was linked against, so the oldest supported system is where to build. 22.04 is the oldest Ubuntu with webkit2gtk-4.1, which Tauri 2 needs.
 **Trade-offs:** An older compiler in CI; Ubuntu 20.04 and its relatives are out.

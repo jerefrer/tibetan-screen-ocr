@@ -16,10 +16,10 @@ patch for the model's image-token positions (`third_party/llama.cpp/`). The capt
 
 Built and tested in CI for x86_64 only; no Linux release exists yet, so the steps below are for the test
 bundles (`.deb` and AppImage) that the Linux test build produces. The build floor is Ubuntu 22.04, so the
-bundles run on Ubuntu 22.04+, Debian 12+ and Fedora 38+ (or anything with glibc 2.35 or newer).
+bundles are expected to run on distributions with glibc 2.35+ and webkit2gtk-4.1, such as Ubuntu 22.04+; they are not tested on others.
 
-- **Install:** `sudo apt install ./Tibetan*.deb`, or `chmod +x` the AppImage and run it. On Ubuntu 22.04 and later
-  an AppImage may need `libfuse2` installed.
+- **Install:** `sudo apt install ./Tibetan*.deb`, or `chmod +x` the AppImage and run it. If the AppImage does not start, install
+  `libfuse2`; some newer Ubuntu releases do not include it.
 - **The tray icon** needs AppIndicator support. Ubuntu's GNOME has it preinstalled; on other GNOME
   desktops install the AppIndicator extension. If no icon appears, launch the app again: a second launch
   opens Settings.
