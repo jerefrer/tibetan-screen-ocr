@@ -265,10 +265,18 @@ fn capture_flow(app: &AppHandle) {
 
 /// A supervisor whose backend is the real engine on the active (or bundled/dev) model.
 fn new_supervisor(app: &AppHandle, idle: Option<Duration>) -> Supervisor {
-    let factory = Box::new(|| {
+    // On Linux the CPU backends ship as resources, beside nothing the server could find by itself.
+    let backend_dir = if cfg!(target_os = "linux") {
+        app.path().resource_dir().ok()
+    } else {
+        None
+    };
+    let factory = Box::new(move || {
         let server = locate_server()?;
         let model = ModelFiles::from_dir(&resolve_model_dir(&models_root()))?;
-        let engine = Engine::start(EngineConfig::new(server, model, log_path()))?;
+        let mut cfg = EngineConfig::new(server, model, log_path());
+        cfg.backend_dir = backend_dir.clone();
+        let engine = Engine::start(cfg)?;
         Ok(Box::new(engine) as Box<dyn ocr_core::supervisor::OcrBackend>)
     });
     let handle = app.clone();

@@ -112,6 +112,10 @@ pub struct EngineConfig {
     pub log_path: PathBuf,
     pub health_timeout: Duration,
     pub request_timeout: Duration,
+    /// Where the server's shared libraries and CPU backends are, when that is not next to the server (a
+    /// Linux package puts the sidecar in `/usr/bin` and its resources elsewhere). The server starts there:
+    /// ggml looks for its backends in its own folder, then in the working directory.
+    pub backend_dir: Option<PathBuf>,
 }
 
 impl EngineConfig {
@@ -123,6 +127,7 @@ impl EngineConfig {
             log_path,
             health_timeout: Duration::from_secs(60),
             request_timeout: Duration::from_secs(120),
+            backend_dir: None,
         }
     }
 }
@@ -226,6 +231,23 @@ pub fn server_command(cfg: &EngineConfig, port: u16, api_key_file: &Path) -> Com
     cmd.env("TSO_PARENT_PID", std::process::id().to_string());
     if let Some(app_dir) = cfg.log_path.parent() {
         cmd.env(if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" }, app_dir);
+    }
+    if let Some(dir) = &cfg.backend_dir {
+        cmd.current_dir(dir);
+        // The server's own shared libraries (libllama, libggml) are looked up beside the server first, then
+        // here: a packaged sidecar sits in another folder than its resources.
+        #[cfg(target_os = "linux")]
+        {
+            let mut paths = vec![dir.clone()];
+            paths.extend(
+                std::env::var_os("LD_LIBRARY_PATH")
+                    .iter()
+                    .flat_map(std::env::split_paths),
+            );
+            if let Ok(joined) = std::env::join_paths(paths) {
+                cmd.env("LD_LIBRARY_PATH", joined);
+            }
+        }
     }
     // A console program started by a GUI app would open a console window of its own.
     #[cfg(windows)]
@@ -518,12 +540,22 @@ mod tests {
             log_path: PathBuf::from("/tmp/log"),
             health_timeout: Duration::from_secs(1),
             request_timeout: Duration::from_secs(1),
+            backend_dir: None,
         }
     }
 
     /// The value following `flag` in `args`.
     fn value_of<'a>(args: &'a [OsString], flag: &str) -> Option<&'a OsString> {
         args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1))
+    }
+
+    #[test]
+    fn should_start_the_server_in_the_backend_dir_when_one_is_set() {
+        let mut c = cfg(99);
+        assert_eq!(server_command(&c, 1, Path::new("k")).get_current_dir(), None);
+        c.backend_dir = Some(PathBuf::from("/opt/app/lib"));
+        let cmd = server_command(&c, 1, Path::new("k"));
+        assert_eq!(cmd.get_current_dir(), Some(Path::new("/opt/app/lib")));
     }
 
     #[test]
