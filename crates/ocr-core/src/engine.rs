@@ -603,7 +603,7 @@ mod tests {
     }
 
     #[test]
-    fn should_pass_port_and_single_slot() {
+    fn should_pass_port_and_single_slot_when_building_server_args() {
         let args = server_args(&cfg(99), 8091, Path::new("k"));
         assert_eq!(value_of(&args, "--port").unwrap(), "8091");
         assert_eq!(value_of(&args, "-np").unwrap(), "1");
