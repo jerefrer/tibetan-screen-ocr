@@ -1,0 +1,12 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "targets": ["appimage", "deb"],
+    "resources": { "binaries/*.so*": "" },
+    "linux": {
+      "deb": {
+        "depends": ["libayatana-appindicator3-1", "libwebkit2gtk-4.1-0", "libgtk-3-0"]
+      }
+    }
+  }
+}

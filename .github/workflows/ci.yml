@@ -120,11 +120,12 @@ jobs:
           npm ci
           npm run build:ui
 
-      # tauri-build fails when the externalBin file is missing; an empty file is enough for checks and tests.
+      # tauri-build fails when the externalBin file or a resource is missing; empty files are enough for
+      # checks and tests.
       - name: Create a placeholder sidecar
         run: |
           mkdir -p src-tauri/binaries
-          touch src-tauri/binaries/llama-server-x86_64-unknown-linux-gnu
+          touch src-tauri/binaries/llama-server-x86_64-unknown-linux-gnu src-tauri/binaries/libggml-base.so
 
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings

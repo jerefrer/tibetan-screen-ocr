@@ -98,6 +98,15 @@ case "$triple" in
     cmake_args=("${cmake_args[@]/-DBUILD_SHARED_LIBS=OFF/-DBUILD_SHARED_LIBS=ON}")
     cmake_args+=(-DGGML_METAL=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_OPENMP=OFF
       -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL) ;;
+  # Linux PCs run on the CPU too, with the same per-generation CPU backends as Windows, as shared
+  # objects. They and the server's own libraries ship as bundle resources; the server finds the libraries
+  # through its RPATH ($ORIGIN, for a server run where they are) or the LD_LIBRARY_PATH the app sets, and
+  # the backends in its working directory (see EngineConfig::backend_dir). OpenMP is off so that no
+  # libgomp is needed; ggml's thread pool replaces it.
+  x86_64-unknown-linux-gnu)
+    cmake_args=("${cmake_args[@]/-DBUILD_SHARED_LIBS=OFF/-DBUILD_SHARED_LIBS=ON}")
+    cmake_args+=(-DGGML_METAL=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_OPENMP=OFF
+      -DCMAKE_BUILD_RPATH='$ORIGIN' -DCMAKE_SKIP_INSTALL_RPATH=ON) ;;
   *) cmake_args+=(-DGGML_METAL=OFF) ;;
 esac
 
@@ -117,6 +126,15 @@ case "$triple" in
     stray="$(otool -L "$built" | tail -n +2 | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/Library/' || true)"
     if [ -n "$stray" ]; then
       echo "error: llama-server links against non-system libraries:" >&2
+      echo "$stray" >&2
+      exit 1
+    fi
+    ;;
+  x86_64-unknown-linux-gnu)
+    # Besides the system's own libraries, the server may need only the shared objects built with it.
+    stray="$(ldd "$built" | awk '/=>/ {print $3}' | grep -v -e '^/lib' -e '^/usr/lib' -e "^$(dirname "$built")/" || true)"
+    if [ -n "$stray" ]; then
+      echo "error: llama-server links against libraries outside the system and the build:" >&2
       echo "$stray" >&2
       exit 1
     fi
@@ -144,5 +162,28 @@ case "$triple" in
         exit 1
       fi
     done
+    ;;
+esac
+case "$triple" in
+  x86_64-unknown-linux-gnu)
+    # tauri.linux.conf.json bundles these as resources: the CPU backends (plain .so files the server loads
+    # from its working directory) and the libraries it links against, each under the name it asks for
+    # (its soname, e.g. libggml-base.so.1), not the versioned file that name points to.
+    bin="$(dirname "$built")"
+    rm -f "$out_dir"/*.so "$out_dir"/*.so.*
+    for lib in "$bin"/*.so.*; do
+      [ -e "$lib" ] || continue
+      soname="$(readelf -d "$lib" | sed -n 's/.*Library soname: \[\(.*\)\]/\1/p')"
+      cp -L "$lib" "$out_dir/${soname:-$(basename "$lib")}"
+    done
+    for lib in "$bin"/*.so; do
+      [ -L "$lib" ] || cp "$lib" "$out_dir/"
+    done
+    echo "with $(cd "$out_dir" && echo *.so*)"
+    # Every library the server needs must be found next to it now.
+    if ldd "$out_dir/llama-server-$triple" | grep 'not found'; then
+      echo "error: llama-server needs a library that is not in $out_dir" >&2
+      exit 1
+    fi
     ;;
 esac

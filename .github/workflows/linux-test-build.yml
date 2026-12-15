@@ -1,0 +1,83 @@
+name: Linux test build
+
+# An unsigned AppImage and .deb for trying the app on a Linux PC, kept as workflow artifacts. Not a release:
+# no updater artefacts, no GitHub release. Runs on every push to the Linux branch, or by hand. Built on the
+# oldest supported Ubuntu (glibc 2.35, webkit2gtk-4.1) so the bundles run on every newer one.
+on:
+  push:
+    branches: ["feature/linux-port"]
+  workflow_dispatch:
+
+concurrency:
+  group: linux-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf build-essential cmake xvfb dbus-x11 xz-utils
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      # Not shared with the Windows build or a release: each has its own key. Saved as soon as it is
+      # built, so a failure in a later step does not throw it away.
+      - name: Restore the llama.cpp build
+        id: llama-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/llama.cpp
+          key: llama-cpp-${{ runner.os }}-linux-${{ hashFiles('third_party/llama.cpp/*', 'scripts/build-llama-server.sh') }}
+
+      - name: Build the patched llama-server
+        run: scripts/build-llama-server.sh x86_64-unknown-linux-gnu
+
+      - name: Save the llama.cpp build
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/llama.cpp
+          key: ${{ steps.llama-cache.outputs.cache-primary-key }}
+
+      # The server picks its CPU backend when it starts: check that it answers here, and on older
+      # processors emulated by Intel SDE.
+      - name: Check the server on older processors
+        run: scripts/check-linux-server.sh
+
+      - name: Build the bundles
+        run: npx tauri build --ci --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tibetan-screen-ocr-linux-appimage
+          path: target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tibetan-screen-ocr-linux-deb
+          path: target/release/bundle/deb/*.deb
+          if-no-files-found: error
+
+      # Installed as a user would: the server and its libraries where the package puts them, and the app
+      # staying up.
+      - name: Install the package and check it
+        run: scripts/check-linux-install.sh target/release/bundle/deb/*.deb
