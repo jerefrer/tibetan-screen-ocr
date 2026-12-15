@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check a freshly built Linux llama-server before it is bundled: list the libraries each file needs, run
 # it on a tiny public model natively, then under Intel SDE as a Sandy Bridge (AVX, no AVX2) and a
-# Nehalem (no AVX), each of which must load its own CPU backend. The OCR model stays private: the tiny
+# Nehalem (no AVX), each of which should load its own CPU backend (checked when the server's log names it). The OCR model stays private: the tiny
 # model runs the whole path. Leaves the model at $RUNNER_TEMP/tiny.gguf for later checks.
 # The server runs from its own folder, as the app starts it: ggml looks for the backends there.
 #

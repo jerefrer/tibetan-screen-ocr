@@ -348,7 +348,7 @@
 ---
 
 ## 2026-12-15 — The server's API key goes in a private file, on every OS
-**Chosen:** The app writes the random API key to a temporary file (mode 0600 on Unix, removed when the engine drops) and starts `llama-server` with `--api-key-file`. The flag is a small addition to our llama.cpp patch (`common/arg.cpp`): one key per line, blank and `#` lines skipped.
+**Chosen:** The app writes the random API key to a temporary file (mode 0600 on Unix, removed when the engine drops) and starts `llama-server` with `--api-key-file`. The flag is in upstream llama.cpp itself (`common/arg.cpp` at the pinned commit), not in our patch: one key per line, blank and `#` lines skipped.
 **Alternatives:** `--api-key` on the command line as before; an environment variable; a Linux-only change.
 **Why:** A command line is readable by every local user in `/proc/<pid>/cmdline` (and in `ps` on macOS); the file is readable by the owner only. Keeping one code path for all three systems avoids a Linux-only branch to test.
 **Trade-offs:** One more line in the llama.cpp patch to carry until upstream has the option; a file exists for as long as the engine runs.
@@ -375,7 +375,7 @@
 ---
 
 ## 2026-12-15 — The X11 reading pill detects a dark theme only from two settings
-**Chosen:** The pill is dark when GTK's `gtk-application-prefer-dark-theme` is set or the theme's name ends in `-dark`. Nothing else is read, and the pill does not check that a compositor is running.
+**Chosen:** The pill reads GTK's `gtk-application-prefer-dark-theme` and the theme's name, and is dark when either says so. In practice only a theme name ending in `-dark` (for example Yaru-dark) does it: every window is built with a light theme, so tao sets prefer-dark to false for the process, and GNOME never sets it. Nothing else is read, and the pill does not check that a compositor is running.
 **Alternatives:** The desktop's colour-scheme setting (an XDG portal or GSettings key); sampling the pixels behind the pill; no theming.
 **Why:** The two GTK settings are readable synchronously on the main thread without a new dependency. The cost is that plain Adwaita dark on GNOME (colour scheme set, theme name `Adwaita`) reads as light, so the pill shows light on a dark desktop there. Without a compositor an RGBA window has black corners; we did not add a check because the case is rare on desktops that run X11 sessions today.
 **Trade-offs:** A light pill on some dark desktops; black corners with no compositor.
