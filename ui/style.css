@@ -513,3 +513,152 @@ body.update.compact .update-foot { margin-top: 14px; }
 .os-windows .chip[aria-checked="true"] { background: var(--accent-strong); border-color: rgba(0, 0, 0, 0.1); color: #ffffff; }
 .os-windows .chip-add { background: none; border-style: dashed; border-color: rgba(0, 0, 0, 0.35); }
 .os-windows .chip-remove { min-height: 0; padding: 0; border: 0; border-radius: 50%; background: #5f5f5f; }
+
+/* ---------------------------------------------------------------------------------------------------------
+   GNOME skin (Adwaita), over the same markup: the system font, 12 px boxed lists, flat tinted buttons, pill
+   switches and, in Settings, the sections as a view switcher in a header bar above one scrolling page.
+   `i18n.ts` puts `os-linux` on the root. Light theme only, like the rest.
+   --------------------------------------------------------------------------------------------------------- */
+.os-linux {
+  --bg: #fafafb;
+  --group: #ffffff;
+  --group-border: transparent;
+  --hairline: #ebebed;
+  --text: #1e1e22;
+  --muted: #5e5e64;
+  --control: rgba(0, 0, 6, 0.08);
+  --control-border: transparent;
+  --control-pressed: rgba(0, 0, 6, 0.16);
+  --track-off: rgba(0, 0, 6, 0.15);
+  --accent-strong: #b85a12;
+  --card-ring: 0 0 0 1px rgba(0, 0, 6, 0.07), 0 1px 3px rgba(0, 0, 6, 0.07);
+  --font: "Adwaita Sans", Cantarell, "Inter", system-ui, sans-serif;
+  --mono: "Adwaita Mono", "Source Code Pro", ui-monospace, monospace;
+}
+.os-linux body { font-size: 14px; -webkit-font-smoothing: auto; }
+.os-linux h1 { font-size: 20px; font-weight: 800; letter-spacing: 0; }
+.os-linux h2 { font-size: 14px; font-weight: 700; }
+.os-linux section, .os-linux .group, .os-linux ul, .os-linux details {
+  border: 0;
+  border-radius: 12px;
+  box-shadow: var(--card-ring);
+}
+.os-linux .help, .os-linux .status-line { font-size: 12px; }
+.os-linux code.command, .os-linux pre.licence, .os-linux .update-notes code { font-family: var(--mono); }
+.os-linux code.command { background: rgba(0, 0, 6, 0.06); border: 0; }
+
+/* Flat buttons, pop-ups and the key field: a faint tint, no border; the suggested action in the accent. */
+.os-linux button, .os-linux input.keys, .os-linux select {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background-color: var(--control);
+  box-shadow: none;
+  font-weight: 500;
+}
+.os-linux button:hover:not(:disabled), .os-linux input.keys:hover, .os-linux select:hover { background-color: rgba(0, 0, 6, 0.12); }
+.os-linux button:active:not(:disabled) { background-color: var(--control-pressed); }
+.os-linux button.primary { background: var(--accent-strong); color: #ffffff; font-weight: 700; }
+.os-linux button.primary:hover:not(:disabled) { background: #a8500f; }
+.os-linux button.primary:active:not(:disabled) { background: #8f430c; }
+.os-linux button:focus-visible, .os-linux .switch input:focus-visible + span, .os-linux input.keys:focus {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.os-linux input.keys { width: 150px; font-weight: 400; }
+/* A drop-down: the native pop-up keeps its list, the closed control gets a plain chevron. */
+.os-linux select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 32px;
+  font-weight: 400;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231e1e22' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+.os-linux .controls select { width: 150px; }
+.os-linux .radios { gap: 6px; }
+
+/* Adwaita's switch: a pill with a white knob, the accent when on. */
+.os-linux .switch { width: 46px; height: 26px; }
+.os-linux .switch span { border-radius: 13px; }
+.os-linux .switch span::before {
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.os-linux .switch input:checked + span { background: var(--accent-strong); }
+.os-linux .switch input:checked + span::before { transform: translateX(20px); }
+.os-linux progress, .os-linux progress::-webkit-progress-bar { height: 6px; border-radius: 3px; }
+.os-linux progress::-webkit-progress-value { background: var(--accent-strong); }
+
+/* Boxed lists: rows run the card's full width, a hairline between them. */
+.os-linux .row { margin: 0; padding: 8px 12px; min-height: 52px; }
+.os-linux ul li, .os-linux details { padding-left: 12px; padding-right: 12px; }
+.os-linux ul li { margin: 0; }
+
+/* Settings: a header bar holding the section switcher, one scrolling page of boxed lists below it. */
+.os-linux body.settings { flex-direction: column; background: var(--bg); }
+.os-linux .settings .sidebar {
+  position: relative;
+  flex: 0 0 47px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 0;
+  background: #ebebed;
+  border-bottom: 1px solid #dcdcdf;
+}
+.os-linux .settings .nav { flex-direction: row; gap: 2px; }
+.os-linux .settings .nav-item {
+  width: auto;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: none;
+  font-weight: 700;
+}
+.os-linux .settings .nav-item:hover:not(.selected) { background: rgba(0, 0, 0, 0.06); }
+.os-linux .settings .nav-item:active:not(.selected) { background: rgba(0, 0, 0, 0.1); }
+.os-linux .settings .nav-item.selected { background: rgba(0, 0, 0, 0.1); color: var(--text); }
+.os-linux .tile { display: none; }
+.os-linux .sidebar-foot { position: absolute; left: 14px; margin: 0; font-size: 12px; }
+
+.os-linux .settings .content { padding: 24px 40px 30px; }
+/* The switcher names the section: the heading stays for screen readers only. */
+.os-linux .settings .pane h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.os-linux .settings .pane { box-shadow: none; }
+.os-linux .settings .group { margin: 0 0 10px; background: var(--group); border-radius: 12px; }
+.os-linux .settings .group-note { margin: 0 2px 10px; font-size: 12px; }
+.os-linux .settings .sound-heading { margin: 14px 2px 6px; }
+.os-linux .settings .sound-heading h2 { font-size: 14px; font-weight: 700; }
+
+/* Sound choices: pills, the chosen one in the accent, a dashed one to add your own. */
+.os-linux .settings .group.chips { padding: 0; background: none; box-shadow: none; border-radius: 0; gap: 6px; }
+.os-linux .chip {
+  min-height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 6, 0.08);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.os-linux .chip:hover:not(:disabled) { background: rgba(0, 0, 6, 0.12); }
+.os-linux .chip[aria-checked="true"] { background: var(--accent-strong); color: #ffffff; }
+.os-linux .chip-add { background: none; box-shadow: none; border: 1px dashed #9a9aa0; }
+.os-linux .chip-remove { min-height: 0; padding: 0; border-radius: 50%; background: #5e5e64; }
