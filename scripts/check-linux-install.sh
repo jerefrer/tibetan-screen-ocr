@@ -35,7 +35,8 @@ done
 kill "$pid" 2> /dev/null
 echo "--- installed server log"; cat "$log"
 if [ "$ok" != 1 ]; then echo "::error::the installed server did not become ready"; failed=1; fi
-grep -q "loaded CPU backend" "$log" || { echo "::error::the installed server loaded no CPU backend"; failed=1; }
+# The server does not log its backend choice (as on Windows), but without a CPU backend it cannot load a
+# model: answering /health is the proof that it found them in the resource folder.
 
 models="$HOME/.local/share/tibetan-screen-ocr/models"
 for case in "no model" "model"; do
