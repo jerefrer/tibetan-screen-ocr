@@ -6,22 +6,23 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 
 ## Tasks
 - [ ] Windows capture through our own selection overlay over a frozen image of the screens (the Snipping Tool route was dropped: see DECISIONS.md, 2026-12-12)
-- [ ] Linux capture via the xdg-desktop-portal Screenshot portal, X11 fallbacks (gnome-screenshot, spectacle, maim)
-- [ ] Wayland shortcut via the GlobalShortcuts portal, or first-run instructions to bind `--capture`
-- [ ] CI: extend the Phase 2 release workflow with patched `llama-server` per remaining triple (CPU), Tauri bundles (Intel .dmg, NSIS, AppImage, .deb)
-- [ ] CI: bench gate on CPU
+- [x] Linux capture via the xdg-desktop-portal Screenshot portal, X11 fallbacks (gnome-screenshot, spectacle, maim); built, CI green; awaiting Jérémy's VM test
+- [x] Wayland shortcut via the GlobalShortcuts portal, or first-run instructions to bind `--capture`; built, CI green; awaiting Jérémy's VM test
+- [x] CI: extend the Phase 2 release workflow with patched `llama-server` per remaining triple (CPU), Tauri bundles (Intel .dmg, NSIS, AppImage, .deb); the Linux job is built and green in the test build, no release made yet
+- [x] CI: bench gate on CPU (macOS Intel, Windows, Linux)
 - [ ] Portable server builds for the remaining triples: `GGML_NATIVE=OFF` with an explicit CPU baseline per triple; real cross-compilation for `x86_64-apple-darwin`
-- [ ] Linux: pass the server's API key outside the command line (visible in `/proc`)
+- [x] Linux: pass the server's API key outside the command line (visible in `/proc`): `--api-key-file`, every OS
 - [x] Intel Macs: one universal app (`universal-apple-darwin`, both slices of the app and of `llama-server`), CPU-only engine with an AVX2 baseline (Macs from 2013), signed and notarised with the Phase 2 secrets; `latest.json` serves `darwin-x86_64` too
 - [x] Measure capture speed on an Intel Mac (GitHub runner: 9.7 s), then decide how a slow capture shows progress: a pill beside the selection after 1 s (macOS done)
-- [ ] The reading pill on Windows (built, CI green; awaiting Jérémy's test) and Linux
+- [x] The reading pill on Windows (Jérémy confirmed on Windows 11 in the UTM VM, 2026-12-13)
+- [ ] The reading pill on Linux: built (X11 pill, Wayland notification), CI green; awaiting Jérémy's VM test
 - [ ] Try the universal app on Jérémy's 2019 Intel MacBook (needs his USB-C to HDMI adapter: the built-in screen is broken)
 - [ ] Decide the minimum macOS: 12 today (no recorded reason); 11 would add the 2013–2014 iMacs and MacBooks if the UI runs in their WebKit
 - [x] Every `llama-server` slice targets the app's minimum macOS (0.3.0's declared macOS 26: it would not start on macOS 12–15)
 - [x] Settings window skin on Windows: Windows 11 Fluent (navigation on the left, one card per setting), per the canvas https://claude.ai/artifact/1mhV2nZEQV9xjS2U9HoAeJ (artboard C)
-- [ ] Settings window skin on Linux: GNOME/Adwaita (view switcher in the header bar, boxed lists), per the same canvas (artboard E)
+- [x] Settings window skin on Linux: GNOME/Adwaita (view switcher in the header bar, boxed lists), per the same canvas (artboard E); checked in a browser, awaiting Jérémy's VM test
 - [x] Feedback sounds on Windows: `PlaySound`, the Windows Media sounds, WAV-only import with a duration read from the WAV header
-- [ ] Feedback sounds on Linux: a player, the freedesktop sound theme, the formats that player reads
+- [x] Feedback sounds on Linux: a player (`pw-play`, `paplay`, `aplay`), the freedesktop sound theme, the formats that player reads
 
 ## Acceptance Criteria
 - Bundles build in CI for all four triples
@@ -42,3 +43,5 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - 2026-12-13 — Intel Mac trial (MacBookPro14,3, i7-7700HQ, Radeon Pro 555 2 GB + HD 630, macOS 13.7): the shipped CPU engine reads the 10 images at 6.5 s/image (3.8 s for one short line; the vision encoding is most of it), so the GitHub Intel runner's 34 s/image was the runner. The x86_64 Metal build loads the text model on the GPU but aborts loading the vision encoder (`GGML_ASSERT(buf_src)` in `ggml_metal_buffer_set_tensor`). Intel Macs stay on the CPU. Hands-on test of 0.3.2 on that Mac: works (engine 1.3–2.9 s to start, 6.3–9.2 s per capture), but the pill cast a square shadow on macOS 13. Fixed with a rounded mask image on the blur view; the first test build aborted on the pill because objc2-app-kit 0.3.2 swaps NSImageResizingMode's Stretch and Tile, so the mode stays at its default. Jérémy confirmed the round shadow and a working capture on the Intel Mac.
 - 2026-12-13 — Windows polish while the pill awaited a test: the tray icon follows a live taskbar theme change (a thread waits on the Personalize registry key), the first-run window drops the macOS-only Screen Recording step, and every window gets the Windows 11 skin (`os-windows` class, Fluent controls; Settings per artboard C). Checked in a browser with a mocked Tauri bridge and a Windows user agent; the macOS look is unchanged.
 - 2026-12-13 — User decisions for Linux: tests on an Ubuntu x86_64 VM in UTM on the Mac (emulated, slow OCR, enough for capture, shortcut and windows); under Wayland a slow capture shows a "Reading…" notification instead of the pill (see DECISIONS.md).
+- 2026-12-13 — Jérémy confirmed that the reading pill works on Windows 11 (UTM VM).
+- 2026-12-15 — Linux port state: all code and CI done. Linux test build 49653965063 green (SDE checks, bundles, .deb install, app still running after 20 s); CPU bench 49650856889 GATE PASS (120/120, core CER 3.65%, 4.78 s/image on the ubuntu-22.04 runner). Test artifacts (AppImage, .deb, French read-me) are in `~/Downloads/tibetan-screen-ocr-linux-test/`. VM test (Ubuntu 24.04 in UTM, Wayland then Xorg): test pending. No Linux release or tag has been made; the release workflow's Linux job has not run on a tag.

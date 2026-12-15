@@ -337,3 +337,59 @@
 **Revisit if:** GNOME supports the layer-shell protocol, or the notification proves noisy in use.
 
 ---
+
+---
+
+## 2026-12-15 — Linux capture goes through the Screenshot portal first, and its file is deleted
+**Chosen:** Under Linux the app asks xdg-desktop-portal's Screenshot portal (interactive, modal) for the region, reads the file the portal returns and deletes it. Only a missing portal sends the capture to the tools (`gnome-screenshot`, `spectacle`, `maim`, the first installed): no portal on the bus, no session bus, or a `Response(Other)` answer. A cancelled response ends the capture; any other portal error is an error, never a fall-through to the tools.
+**Alternatives:** The tools first (they differ per desktop and X11-only ones do nothing under Wayland); our own overlay over a frozen screen image, as on Windows (Wayland gives apps no screen contents without the portal); keeping the portal's file.
+**Why:** The portal is the one route that works on GNOME and KDE under Wayland and X11 and asks the user's consent in the desktop's own UI. It saves the screenshot into the user's Pictures folder, so leaving it would keep a copy of whatever was on screen, which the app has no reason to keep; the file is removed even if reading it fails, and a failed removal is logged. `Response(Other)` falls back because some portal backends answer it when they lack the interactive mode.
+**Trade-offs:** Not exercised against a real portal yet (unit tests and source reading only); a desktop's own screenshot UI shows instead of our selection overlay; a crash between the portal's write and our delete leaves a file in Pictures.
+**Revisit if:** The VM test shows a desktop where `Response(Other)` hides a real failure, or portal backends stop writing files to Pictures.
+
+---
+
+## 2026-12-15 — The server's API key goes in a private file, on every OS
+**Chosen:** The app writes the random API key to a temporary file (mode 0600 on Unix, removed when the engine drops) and starts `llama-server` with `--api-key-file`. The flag is a small addition to our llama.cpp patch (`common/arg.cpp`): one key per line, blank and `#` lines skipped.
+**Alternatives:** `--api-key` on the command line as before; an environment variable; a Linux-only change.
+**Why:** A command line is readable by every local user in `/proc/<pid>/cmdline` (and in `ps` on macOS); the file is readable by the owner only. Keeping one code path for all three systems avoids a Linux-only branch to test.
+**Trade-offs:** One more line in the llama.cpp patch to carry until upstream has the option; a file exists for as long as the engine runs.
+**Revisit if:** Upstream llama.cpp gains an equivalent option, or the server can read the key from stdin.
+
+---
+
+## 2026-12-15 — ubuntu-22.04 is the Linux build floor
+**Chosen:** Linux bundles are built and tested on `ubuntu-22.04` (glibc 2.35, webkit2gtk-4.1). They run on Ubuntu 22.04+, Debian 12+ and Fedora 38+.
+**Alternatives:** `ubuntu-24.04` (newer toolchain, but the bundles would need glibc 2.39); a container with an older distribution; Flatpak.
+**Why:** A binary needs a glibc at least as new as the one it was linked against, so the oldest supported system is where to build. 22.04 is the oldest Ubuntu with webkit2gtk-4.1, which Tauri 2 needs.
+**Trade-offs:** An older compiler in CI; Ubuntu 20.04 and its relatives are out.
+**Revisit if:** 22.04 reaches its end of support, or a dependency needs a newer glibc.
+
+---
+
+## 2026-12-15 — The Linux server finds its CPU backends through LD_LIBRARY_PATH and a `*.so*` resource glob
+**Chosen:** `tauri.linux.conf.json` bundles `binaries/*.so*` as resources, and the app starts the server with its working directory and `LD_LIBRARY_PATH` set to the resource folder (Linux only).
+**Alternatives:** `RPATH=$ORIGIN` alone (as in the AppImage); copying the libraries next to the sidecar in `/usr/bin`.
+**Why:** In the `.deb` the sidecar sits in `/usr/bin` and resources in `/usr/lib/Tibetan Screen OCR/`, so `$ORIGIN` cannot reach them. The glob is `*.so*` because the libraries carry versioned sonames (`libllama.so.0`).
+**Trade-offs:** The environment variable is inherited by anything the server starts (it starts nothing); the folder name has a space, which works but would break an unquoted shell use.
+**Revisit if:** The bundle layout changes, or the libraries are linked statically.
+
+---
+
+## 2026-12-15 — The X11 reading pill detects a dark theme only from two settings
+**Chosen:** The pill is dark when GTK's `gtk-application-prefer-dark-theme` is set or the theme's name ends in `-dark`. Nothing else is read, and the pill does not check that a compositor is running.
+**Alternatives:** The desktop's colour-scheme setting (an XDG portal or GSettings key); sampling the pixels behind the pill; no theming.
+**Why:** The two GTK settings are readable synchronously on the main thread without a new dependency. The cost is that plain Adwaita dark on GNOME (colour scheme set, theme name `Adwaita`) reads as light, so the pill shows light on a dark desktop there. Without a compositor an RGBA window has black corners; we did not add a check because the case is rare on desktops that run X11 sessions today.
+**Trade-offs:** A light pill on some dark desktops; black corners with no compositor.
+**Revisit if:** The VM test shows either defect, or testers report them.
+
+---
+
+## 2026-12-15 — Start at login relies on tauri-plugin-autostart's AppImage handling
+**Chosen:** No autostart code of our own. The plugin uses `$APPIMAGE` as the program path when set, else the executable's path, and writes a `.desktop` entry with that path quoted.
+**Alternatives:** Writing the `.desktop` file ourselves; a helper that chooses the path and passes it to the plugin (the plugin offers no override, so it would be dead code).
+**Why:** The plugin already does what the port needs, and its quoting handles spaces and shell characters.
+**Trade-offs:** The entry follows the path it was written with: it goes stale if the AppImage is moved, or if the user switches between the `.deb` and an AppImage (toggle the setting off and on). An empty `APPIMAGE` would give an empty command (not realistic).
+**Revisit if:** Testers hit a stale entry often, or the plugin changes its path handling.
+
+---
