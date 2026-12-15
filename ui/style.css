@@ -557,10 +557,10 @@ body.update.compact .update-foot { margin-top: 14px; }
   box-shadow: none;
   font-weight: 500;
 }
-.os-linux button:hover:not(:disabled), .os-linux input.keys:hover, .os-linux select:hover { background-color: rgba(0, 0, 6, 0.12); }
-.os-linux button:active:not(:disabled) { background-color: var(--control-pressed); }
+.os-linux button:hover:not(:disabled):not([aria-checked="true"]), .os-linux input.keys:hover, .os-linux select:hover { background-color: rgba(0, 0, 6, 0.12); }
+.os-linux button:active:not(:disabled):not([aria-checked="true"]) { background-color: var(--control-pressed); }
 .os-linux button.primary { background: var(--accent-strong); color: #ffffff; font-weight: 700; }
-.os-linux button.primary:hover:not(:disabled) { background: #a8500f; }
+.os-linux button.primary:hover:not(:disabled):not([aria-checked="true"]) { background: #a8500f; }
 .os-linux button.primary:active:not(:disabled) { background: #8f430c; }
 .os-linux button:focus-visible, .os-linux .switch input:focus-visible + span, .os-linux input.keys:focus {
   outline: 2px solid var(--accent-strong);
@@ -600,6 +600,9 @@ body.update.compact .update-foot { margin-top: 14px; }
 .os-linux .row { margin: 0; padding: 8px 12px; min-height: 52px; }
 .os-linux ul li, .os-linux details { padding-left: 12px; padding-right: 12px; }
 .os-linux ul li { margin: 0; }
+/* The update window's release notes keep their plain bulleted lists. */
+.os-linux .update-notes ul { box-shadow: none; border-radius: 0; padding: 0 0 0 18px; }
+.os-linux .update-notes ul li { margin: 0 0 3px; padding: 0; }
 
 /* Settings: a header bar holding the section switcher, one scrolling page of boxed lists below it. */
 .os-linux body.settings { flex-direction: column; background: var(--bg); }
@@ -658,7 +661,7 @@ body.update.compact .update-foot { margin-top: 14px; }
   font-size: 13px;
   font-weight: 600;
 }
-.os-linux .chip:hover:not(:disabled) { background: rgba(0, 0, 6, 0.12); }
+.os-linux .chip:hover:not(:disabled):not([aria-checked="true"]) { background: rgba(0, 0, 6, 0.12); }
 .os-linux .chip[aria-checked="true"] { background: var(--accent-strong); color: #ffffff; }
 .os-linux .chip-add { background: none; box-shadow: none; border: 1px dashed #9a9aa0; }
 .os-linux .chip-remove { min-height: 0; padding: 0; border-radius: 50%; background: #5e5e64; }
