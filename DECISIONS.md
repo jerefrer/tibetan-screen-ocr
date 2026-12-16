@@ -391,3 +391,21 @@
 **Revisit if:** Testers hit a stale entry often, or the plugin changes its path handling.
 
 ---
+
+## 2026-12-16 — Updates install automatically by default
+**Chosen:** User decision: "Install updates automatically" (`auto_install`) is on by default. It replaces the "off by default" of the 2026-12-11 entry; the behaviour itself is unchanged (install only once downloaded and verified, restart only when no capture is running and no window is open, then a notification). A settings file that already holds `auto_install` keeps its value; a new install, or a file written before the setting existed, gets the new default.
+**Alternatives:** Keep it off and rely on the update window that opens by itself when an update is ready.
+**Why:** A tray app is rarely looked at, so an update that waits for a click can wait for weeks, and most fixes so far (Intel Macs, macOS 13 pill, processor-specific model choice) only help once installed. The unattended restart never cuts a capture short.
+**Trade-offs:** A bad release reaches every default install without anyone choosing it, so the checks before a release matter more (see the next entry). Someone who walks back to the computer may find the app restarted.
+**Revisit if:** Users report surprise restarts, or a release has to be pulled after it auto-installed.
+
+---
+
+## 2026-12-16 — The CPU bench gate stays a manual run before releases
+**Chosen:** User decision: `bench-cpu.yml` stays a manual dispatch, not a required step of `release.yml`. It must be run, and pass, before tagging any release that changes the engine: the model or mmproj files, the llama.cpp version or build flags, the server arguments, or the image preprocessing. A release that changes only the UI, the tray or the packaging does not need it.
+**Alternatives:** Run the bench on Linux, Windows and Intel Mac as part of every release (about 20 more minutes per release, and the model download on each runner).
+**Why:** Most releases so far touched no part of the engine, and the macOS Metal bench already runs locally during engine work. With updates now installing by default, the rule for when the bench is due has to be written down rather than remembered.
+**Trade-offs:** Relies on whoever tags knowing whether the engine changed; a forgotten run ships an untested engine to every default install.
+**Revisit if:** An engine regression ships, or releases become frequent enough that the judgement call is error-prone.
+
+---
