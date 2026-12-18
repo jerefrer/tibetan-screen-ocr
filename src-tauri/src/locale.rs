@@ -62,6 +62,7 @@ mod tests {
         "about.title",
         "first_run.title",
         "settings.title",
+        "settings.shortcut",
         "update.title",
         "pill.reading",
         "sound.screenshot",
@@ -89,6 +90,7 @@ mod tests {
         "error.server",
         "error.screencapture_run",
         "error.screencapture_failed",
+        "error.no_screenshot_tool",
         "error.overlay",
     ];
 
@@ -147,6 +149,8 @@ mod tests {
             include_str!("tray.rs"),
             include_str!("app.rs"),
             include_str!("capture.rs"),
+            include_str!("capture/linux.rs"),
+            include_str!("shortcut_linux.rs"),
             include_str!("windows.rs"),
             include_str!("commands.rs"),
             include_str!("updates.rs"),

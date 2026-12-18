@@ -92,6 +92,47 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+  # Linux x86_64 on the oldest supported Ubuntu (glibc 2.35, webkit2gtk-4.1): the app must build, lint
+  # clean and pass its tests there too.
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf build-essential cmake
+
+      - name: Build the UI
+        run: |
+          npm ci
+          npm run build:ui
+
+      # tauri-build fails when the externalBin file or a resource is missing; empty files are enough for
+      # checks and tests.
+      - name: Create a placeholder sidecar
+        run: |
+          mkdir -p src-tauri/binaries
+          touch src-tauri/binaries/llama-server-x86_64-unknown-linux-gnu src-tauri/binaries/libggml-base.so
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
   # A release runs on a tag, and a tag reads the caches saved on main, not those saved by other tags.
   # Building llama-server here, once per pinned llama.cpp, spares each release about 25 minutes.
   # The cache key must stay identical to the one in release.yml.

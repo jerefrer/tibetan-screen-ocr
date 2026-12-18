@@ -1,14 +1,14 @@
 name: CPU bench
 
 # The OCR quality gate and its speed with the engine on the CPU, on machines the developers do not have:
-# Intel Macs and Windows PCs for now, Linux next. Run by hand from the Actions tab (or `gh workflow run`).
+# Intel Macs, Windows PCs and Linux PCs. Run by hand from the Actions tab (or `gh workflow run`).
 on:
   workflow_dispatch:
     inputs:
       target:
         description: Which machines to bench
         type: choice
-        options: [all, intel-mac, windows]
+        options: [all, intel-mac, windows, linux]
         default: all
       trial_mmproj:
         description: Optional mmproj in the model repo, outside the manifest, benched after the manifest's (path in the repo)
@@ -30,7 +30,8 @@ jobs:
         include: ${{ fromJSON(
           inputs.target == 'intel-mac' && '[{"runner":"macos-15-intel","triple":"x86_64-apple-darwin"}]' ||
           inputs.target == 'windows' && '[{"runner":"windows-latest","triple":"x86_64-pc-windows-msvc"}]' ||
-          '[{"runner":"macos-15-intel","triple":"x86_64-apple-darwin"},{"runner":"windows-latest","triple":"x86_64-pc-windows-msvc"}]') }}
+          inputs.target == 'linux' && '[{"runner":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu"}]' ||
+          '[{"runner":"macos-15-intel","triple":"x86_64-apple-darwin"},{"runner":"windows-latest","triple":"x86_64-pc-windows-msvc"},{"runner":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu"}]') }}
     runs-on: ${{ matrix.runner }}
     # Git Bash on Windows, so every step runs the same script everywhere.
     defaults:
@@ -47,6 +48,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf build-essential cmake
 
       # The app binary embeds the built UI (tauri.conf.json's frontendDist), even for the ocr command.
       - name: Build the UI

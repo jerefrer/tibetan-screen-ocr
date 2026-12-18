@@ -65,7 +65,8 @@ fn apply_settings(app: &AppHandle, state: &State<AppState>, settings: Settings) 
     validate(&settings)?;
     let old = state.settings().clone();
 
-    let shortcut_changed = !same_shortcut(&settings.shortcut, &old.shortcut);
+    // Only the in-app recorder changes the keys; under Wayland the desktop owns them.
+    let shortcut_changed = shortcut_support() == "app" && !same_shortcut(&settings.shortcut, &old.shortcut);
     if shortcut_changed {
         app.global_shortcut()
             .register(settings.shortcut.as_str())
@@ -112,12 +113,18 @@ fn apply_settings(app: &AppHandle, state: &State<AppState>, settings: Settings) 
 /// start a capture.
 #[tauri::command]
 pub fn pause_shortcut(app: AppHandle, state: State<AppState>) {
+    if shortcut_support() != "app" {
+        return;
+    }
     let shortcut = state.settings().shortcut.clone();
     let _ = app.global_shortcut().unregister(shortcut.as_str());
 }
 
 /// Put the live shortcut back if it is not registered. Idempotent: safe to call when nothing was paused.
 pub fn ensure_shortcut(app: &AppHandle) {
+    if shortcut_support() != "app" {
+        return;
+    }
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
@@ -131,6 +138,35 @@ pub fn ensure_shortcut(app: &AppHandle) {
 #[tauri::command]
 pub fn resume_shortcut(app: AppHandle) {
     ensure_shortcut(&app);
+}
+
+/// How the windows treat the capture shortcut: `"app"` (the in-app recorder: macOS, Windows, Linux under X11),
+/// `"portal"` (Wayland: the desktop picks the keys) or `"system"` (Wayland without that portal: the user
+/// binds [`capture_command`] in the desktop's keyboard settings).
+#[tauri::command]
+pub fn shortcut_support() -> &'static str {
+    #[cfg(target_os = "linux")]
+    return crate::shortcut_linux::support();
+    #[cfg(not(target_os = "linux"))]
+    "app"
+}
+
+/// The command the desktop's keyboard settings must run to start a capture.
+#[tauri::command]
+pub fn capture_command() -> String {
+    #[cfg(target_os = "linux")]
+    return crate::shortcut_linux::capture_command();
+    #[cfg(not(target_os = "linux"))]
+    "tibetan-screen-ocr --capture".to_string()
+}
+
+/// The keys the desktop reports for the capture shortcut under Wayland, once it has bound them.
+#[tauri::command]
+pub fn portal_shortcut() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    return crate::shortcut_linux::trigger();
+    #[cfg(not(target_os = "linux"))]
+    None
 }
 
 #[derive(Serialize)]

@@ -438,10 +438,11 @@ mod tests {
             !may_install_unattended(false, &auto, false, false),
             "nothing downloaded"
         );
-        assert!(
-            !may_install_unattended(true, &Settings::default(), false, false),
-            "not chosen"
-        );
+        let manual = Settings {
+            auto_install: false,
+            ..Settings::default()
+        };
+        assert!(!may_install_unattended(true, &manual, false, false), "not chosen");
         assert!(!may_install_unattended(true, &auto, true, false), "capture running");
         assert!(!may_install_unattended(true, &auto, false, true), "a window is open");
         let checks_off = Settings {

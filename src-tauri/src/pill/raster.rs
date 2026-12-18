@@ -1,8 +1,8 @@
-//! The reading pill's pixels, for platforms where the app draws it itself (Windows): a capsule with an
+//! The reading pill's pixels, for platforms where the app draws it itself (Windows, Linux): a capsule with an
 //! anti-aliased edge and a hairline border, a soft shadow below it, and a spinner of fading dots. Buffers
 //! are 32-bit BGRA, top row first, as a GDI DIB section holds them; `finish` leaves them premultiplied,
 //! as a layered window wants them.
-#![cfg_attr(not(windows), allow(dead_code))] // drawn on Windows only; tested everywhere
+#![cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))] // drawn on Windows and Linux; tested everywhere
 
 /// A rectangle in pixels, origin at its top-left corner, y going down.
 #[derive(Debug, Clone, Copy, PartialEq)]
