@@ -96,10 +96,12 @@ Silicon and Intel; Intel Macs read on the CPU, about 10 s a capture):
    `CHANGELOG.md` (its release notes, shown on GitHub and in the app's update window), commit, and tag
    `vX.Y.Z`. The workflow fails if the tag and the version differ, or if the changelog has no section for
    it. Push the tag.
-3. CI builds the patched server, signs the app with the Developer ID certificate, notarises it, creates the
-   updater artefacts and a **draft** GitHub release, notarises and staples the `.dmg` too, then checks the
-   signature, the hardened runtime on the bundled `llama-server`, Gatekeeper, the notarisation tickets and
-   that the sidecar launches.
+3. CI creates a **draft** GitHub release, then builds the three platforms side by side. The Mac job builds
+   the patched server, signs the app with the Developer ID certificate, notarises it, creates the updater
+   artefacts, notarises and staples the `.dmg` too, then checks the signature, the hardened runtime on the
+   bundled `llama-server`, Gatekeeper, the notarisation tickets and that the sidecar launches; the Windows
+   and Linux jobs install their bundle and check it. A last job writes the updater feed, `latest.json`,
+   from every platform's signatures (`scripts/make-updater-feed.py`).
 4. Open the draft, install the `.dmg` on a clean Mac (a first-run test against the model download), then
    publish, as a normal release (not a pre-release: the apps look for `releases/latest`). Installed apps
    pick up the release through `latest.json` once it is published: an update window shows the notes and
