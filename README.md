@@ -1,9 +1,9 @@
 # Tibetan Screen OCR
 
-Select a region of the screen, get the Tibetan text in it, offline. A macOS menu bar app (Apple Silicon
-and Intel, macOS 12 or later): press the shortcut, drag over Tibetan text, and the recognised text is on the
-clipboard. Windows and Linux builds are in progress (see "Linux"). It also has a command line that reads
-image files. Design:
+Select a region of the screen, get the Tibetan text in it, offline. A menu bar (tray) app for macOS
+(Apple Silicon and Intel, macOS 12 or later), Windows 10 and 11 (x86_64) and Linux (x86_64, a first version,
+see "Linux"): press the shortcut, drag over Tibetan text, and the recognised text is on the clipboard. It
+also has a command line that reads image files. Design:
 `docs/superpowers/specs/2026-12-11-screen-ocr-tool-design.md`.
 
 It is an unofficial tool. It runs the [Yigdzin OCR model by BDRC](https://huggingface.co/BDRC/tibetan-ocr)
@@ -14,8 +14,7 @@ patch for the model's image-token positions (`third_party/llama.cpp/`). The capt
 
 ## Linux
 
-Built and tested in CI for x86_64 only; no Linux release exists yet, so the steps below are for the test
-bundles (`.deb` and AppImage) that the Linux test build produces. The build floor is Ubuntu 22.04, so the
+Released from 0.4.0 as a first version, for x86_64 only: a `.deb` and an AppImage. The build floor is Ubuntu 22.04, so the
 bundles are expected to run on distributions with glibc 2.35+ and webkit2gtk-4.1, such as Ubuntu 22.04+; they are not tested on others.
 
 - **Install:** `sudo apt install ./Tibetan*.deb`, or `chmod +x` the AppImage and run it. If the AppImage does not start, install
@@ -42,8 +41,11 @@ bundles are expected to run on distributions with glibc 2.35+ and webkit2gtk-4.1
   again to rewrite it.
 - **The engine** runs on the CPU with one backend per processor generation (about 5 s a capture on a
   GitHub runner, core CER 3.65% on the bench).
-- Not yet seen on a real desktop: the Wayland shortcut portal, the X11 pill and the GNOME skin were built and
-  checked in CI and in a browser only; a test in an Ubuntu VM is pending.
+- **Known gap:** the command line (`tibetan-screen-ocr ocr`) of the `.deb` cannot start the engine, which
+  does not find its libraries; the app itself is not affected.
+- Seen on a real desktop only in part: in an Ubuntu 24.04 VM under GNOME Wayland, the app starts and the
+  engine loads; the Wayland shortcut portal, the X11 pill and a full capture have not been tried on a real
+  desktop yet.
 
 ## Building
 
@@ -54,8 +56,9 @@ scripts/build-llama-server.sh      # patched llama-server -> src-tauri/binaries/
 cargo build --release              # -> target/release/tibetan-screen-ocr
 ```
 
-The model files are not in git. Until the model repository is published, convert them as described in
-`spike/README.md` (text model Q4_K_M + vision encoder f16).
+The model files are not in git. Download them from
+[frerejeremy/tibetan-ocr-GGUF](https://huggingface.co/frerejeremy/tibetan-ocr-GGUF), or convert them as
+described in `spike/README.md` (text model Q4_K_M + vision encoder f16).
 
 ## Building the app
 
