@@ -7,15 +7,14 @@ on:
 permissions:
   contents: write
 
+# The three platforms build side by side and add their files to one draft release. None of them writes the
+# updater feed: tauri-action updates latest.json by reading, extending and re-uploading it, and two jobs doing
+# that at once could drop one side's entries. The last job writes the whole feed once, after every build.
 jobs:
-  release:
-    runs-on: macos-latest
+  draft:
+    runs-on: ubuntu-latest
     outputs:
-      release-id: ${{ steps.tauri.outputs.releaseId }}
-      notes: ${{ steps.notes.outputs.body }}
-    env:
-      # One app for Apple Silicon and Intel Macs: both slices of the app and of llama-server.
-      TARGET: universal-apple-darwin
+      release-id: ${{ steps.draft.outputs.id }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,15 +26,42 @@ jobs:
             exit 1
           fi
 
-      # Before the long build: a version without notes in CHANGELOG.md fails here.
+      # Before the long builds: a version without notes in CHANGELOG.md fails here.
       - name: Read the release notes from CHANGELOG.md
-        id: notes
+        run: scripts/release-notes.sh "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
+
+      # The notes become the release body, which the updater feed copies into the app's update window.
+      - name: Create the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          {
-            echo 'body<<CHANGELOG_NOTES_END'
-            scripts/release-notes.sh "${GITHUB_REF_NAME#v}"
-            echo 'CHANGELOG_NOTES_END'
-          } >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          find_draft() {
+            gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n 1
+          }
+          # A re-run finds the draft the first run made.
+          id="$(find_draft)"
+          if [ -z "$id" ]; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+              --title "Tibetan Screen OCR $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+            id="$(find_draft)"
+          fi
+          if [ -z "$id" ]; then
+            echo "::error::no draft release found for $GITHUB_REF_NAME"
+            exit 1
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: draft
+    runs-on: macos-latest
+    env:
+      # One app for Apple Silicon and Intel Macs: both slices of the app and of llama-server.
+      TARGET: universal-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -68,8 +94,7 @@ jobs:
           umask 077
           printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
 
-      - name: Build, sign, notarise and draft the release
-        id: tauri
+      - name: Build, sign, notarise and add the app to the draft release
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -82,11 +107,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: v__VERSION__
-          releaseName: Tibetan Screen OCR v__VERSION__
-          # Also the `notes` of latest.json, which the app's update window shows.
-          releaseBody: ${{ steps.notes.outputs.body }}
-          releaseDraft: true
+          releaseId: ${{ needs.draft.outputs.release-id }}
+          uploadUpdaterJson: false
           args: --target ${{ env.TARGET }}
 
       # Tauri notarises and staples the .app only. A downloaded .dmg is checked by Gatekeeper too, so it gets
@@ -192,26 +214,8 @@ jobs:
             exit 1
           fi
 
-      # tauri-action maps a universal build to both Mac entries; an Intel Mac asks for darwin-x86_64.
-      - name: Check the updater feed covers both Mac architectures
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          gh release download "$GITHUB_REF_NAME" -p latest.json -D "$RUNNER_TEMP" --clobber
-          python3 - "$RUNNER_TEMP/latest.json" <<'PY'
-          import json, sys
-          platforms = json.load(open(sys.argv[1]))["platforms"]
-          missing = {"darwin-aarch64", "darwin-x86_64"} - platforms.keys()
-          if missing:
-              sys.exit(f"::error::latest.json has no entry for {sorted(missing)}; it has {sorted(platforms)}")
-          print("latest.json platforms:", sorted(platforms))
-          PY
-
-  # After the Mac job, not beside it: each job rewrites the draft's latest.json with its own platforms
-  # added, and two at once could drop one side's entries.
   windows:
-    needs: release
+    needs: draft
     runs-on: windows-latest
     defaults:
       run:
@@ -253,33 +257,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          releaseId: ${{ needs.release.outputs.release-id }}
-          releaseBody: ${{ needs.release.outputs.notes }}
+          releaseId: ${{ needs.draft.outputs.release-id }}
+          uploadUpdaterJson: false
 
       - name: Install the app and check it
         shell: pwsh
         run: scripts/check-windows-install.ps1 -Installer (Get-ChildItem target\release\bundle\nsis\*.exe | Select-Object -First 1).FullName
 
-      - name: Check the updater feed covers the Macs and Windows
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          gh release download "$GITHUB_REF_NAME" -p latest.json -D "$RUNNER_TEMP" --clobber
-          python - "$RUNNER_TEMP/latest.json" <<'PY'
-          import json, sys
-          platforms = json.load(open(sys.argv[1]))["platforms"]
-          missing = {"darwin-aarch64", "darwin-x86_64", "windows-x86_64"} - platforms.keys()
-          if missing:
-              sys.exit(f"::error::latest.json has no entry for {sorted(missing)}; it has {sorted(platforms)}")
-          print("latest.json platforms:", sorted(platforms))
-          PY
-
-  # After the Windows job, not beside it: same reason as above, the draft's latest.json is rewritten per job.
   # ubuntu-22.04 is the build floor (glibc 2.35, webkit2gtk-4.1): the bundles run on every newer release.
-  # The updater serves the AppImage; the .deb is a download only.
+  # The updater serves both: the AppImage replaces itself, the .deb installs with `pkexec dpkg -i` (a password prompt).
   linux:
-    needs: [release, windows]
+    needs: draft
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -321,8 +309,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          releaseId: ${{ needs.release.outputs.release-id }}
-          releaseBody: ${{ needs.release.outputs.notes }}
+          releaseId: ${{ needs.draft.outputs.release-id }}
+          uploadUpdaterJson: false
 
       - name: Install the package and check it
         run: |
@@ -333,13 +321,27 @@ jobs:
           fi
           scripts/check-linux-install.sh "${debs[0]}"
 
-      - name: Check the updater feed covers the Macs, Windows and Linux
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # Once every platform's files are on the draft. An Intel Mac asks for darwin-x86_64: the universal
+  # archive serves both Mac architectures.
+  updater-feed:
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write the updater feed and add it to the draft release
         run: |
           set -euo pipefail
-          gh release download "$GITHUB_REF_NAME" -p latest.json -D "$RUNNER_TEMP" --clobber
-          python3 - "$RUNNER_TEMP/latest.json" <<'PY'
+          scripts/make-updater-feed.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" > "$RUNNER_TEMP/latest.json"
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/latest.json" --clobber
+
+      - name: Check the updater feed covers the Macs, Windows and Linux
+        run: |
+          set -euo pipefail
+          gh release download "$GITHUB_REF_NAME" -p latest.json -D "$RUNNER_TEMP/check" --clobber
+          python3 - "$RUNNER_TEMP/check/latest.json" <<'PY'
           import json, sys
           platforms = json.load(open(sys.argv[1]))["platforms"]
           missing = {"darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64"} - platforms.keys()
