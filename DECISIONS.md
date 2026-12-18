@@ -409,3 +409,12 @@
 **Revisit if:** An engine regression ships, or releases become frequent enough that the judgement call is error-prone.
 
 ---
+
+## 2026-12-18 — The model repository is public
+**Chosen:** User decision, after BDRC's CTO (Elie Roux) agreed: `frerejeremy/tibetan-ocr-GGUF` on Hugging Face is public, with a model card (`base_model: BDRC/tibetan-ocr`, `base_model_relation: quantized`), the Apache-2.0 `LICENSE`, and a `NOTICE` that credits BDRC and PaddleOCR-VL, names the converted revision (`50506eb6d8`) and lists the changes (GGUF conversion, Q4_K_M text model, f16 and Q8_0/F32 vision encoders, no retraining). The card says the files need the sequential-position llama.cpp patch and gives the app's server and decoding settings. This is Phase 4's first task, done while Phase 3 waits for the Linux VM test.
+**Alternatives:** BDRC hosting the GGUF files itself; sharing the files privately with testers; moving the repository into an organisation to add members.
+**Why:** Elie wanted to test locally, and a private repository in a personal Hugging Face account cannot be shared with one person. Publishing makes the first-run download work for everyone, including the already released 0.3.x apps, whose manifest URL is unchanged. BDRC's own repository ships no LICENSE or NOTICE file, so ours carry the attribution Apache-2.0 asks of a modified redistribution.
+**Trade-offs:** The files can now be copied and cached anywhere; publishing cannot be undone. Downloads count against Jérémy's Hugging Face account. The 0.3.2 release notes still say the model is not published.
+**Revisit if:** BDRC wants to host the files itself (the manifest URL is in `tauri.conf.json`, and Hugging Face redirects a moved repository).
+
+---
