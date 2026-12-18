@@ -1,0 +1,75 @@
+name: Windows test build
+
+# An unsigned NSIS installer for trying the app on a Windows PC, kept as a workflow artifact. Not a release:
+# no updater artefacts, no GitHub release. Runs on every push to a Windows branch, or by hand.
+on:
+  push:
+    branches: ["feature/windows-*"]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      # The same key as a future Windows release job would use, so its build is reused. Saved as soon as
+      # it is built, so a failure in a later step does not throw it away.
+      - name: Restore the llama.cpp build
+        id: llama-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/llama.cpp
+          key: llama-cpp-${{ runner.os }}-${{ hashFiles('third_party/llama.cpp/*', 'scripts/build-llama-server.sh') }}
+
+      - name: Build the patched llama-server
+        run: scripts/build-llama-server.sh x86_64-pc-windows-msvc
+
+      - name: Save the llama.cpp build
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/llama.cpp
+          key: ${{ steps.llama-cache.outputs.cache-primary-key }}
+
+      # The server picks its CPU backend when it starts: check that it answers here, and on older
+      # processors emulated by Intel SDE.
+      - name: Check the server on older processors
+        shell: pwsh
+        run: scripts/check-windows-server.ps1
+
+      - name: Build the installer
+        run: npx tauri build --ci --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tibetan-screen-ocr-windows-installer
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+      # Installed as a user would: the server and its DLLs side by side, and the app staying up.
+      - name: Install the app and check it
+        shell: pwsh
+        run: scripts/check-windows-install.ps1 -Installer (Get-ChildItem target\release\bundle\nsis\*.exe | Select-Object -First 1).FullName

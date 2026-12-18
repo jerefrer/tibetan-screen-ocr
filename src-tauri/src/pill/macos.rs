@@ -3,16 +3,19 @@
 
 use std::cell::RefCell;
 
+use block2::RcBlock;
 use core_graphics::event::CGEvent;
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use objc2::rc::Retained;
+use objc2::runtime::Bool;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSControlSize, NSFont, NSFontWeightMedium, NSPanel, NSProgressIndicator,
-    NSProgressIndicatorStyle, NSScreen, NSStatusWindowLevel, NSTextField, NSView, NSVisualEffectBlendingMode,
-    NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSBackingStoreType, NSBezierPath, NSColor, NSControlSize, NSFont, NSFontWeightMedium, NSImage, NSPanel,
+    NSProgressIndicator, NSProgressIndicatorStyle, NSScreen, NSStatusWindowLevel, NSTextField, NSView,
+    NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
+    NSWindowCollectionBehavior, NSWindowStyleMask,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSSize, NSString};
 
 use super::{Display, Rect, place};
 
@@ -76,11 +79,7 @@ pub fn show(cursor: Option<(f64, f64)>, text: &str) {
     content.setMaterial(NSVisualEffectMaterial::HUDWindow);
     content.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
     content.setState(NSVisualEffectState::Active);
-    content.setWantsLayer(true);
-    if let Some(layer) = content.layer() {
-        layer.setCornerRadius(HEIGHT / 2.0);
-        layer.setMasksToBounds(true);
-    }
+    content.setMaskImage(Some(&rounded_mask(HEIGHT / 2.0)));
 
     let spinner = NSProgressIndicator::initWithFrame(
         NSProgressIndicator::alloc(mtm),
@@ -100,7 +99,7 @@ pub fn show(cursor: Option<(f64, f64)>, text: &str) {
     content.addSubview(&spinner);
     content.addSubview(&label);
 
-    let (x, y) = place(cursor, (width, HEIGHT), &displays);
+    let (x, y) = place(cursor, (width, HEIGHT), &displays, 1.0);
     let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
         NSPanel::alloc(mtm),
         ns_rect(x, y, width, HEIGHT),
@@ -124,6 +123,8 @@ pub fn show(cursor: Option<(f64, f64)>, text: &str) {
     panel.setContentView(Some(&content as &NSView));
     // Shown without making this app active: the user's app keeps the focus.
     panel.orderFrontRegardless();
+    // The shadow follows the window's shape as drawn: recompute it now that the rounded mask is on screen.
+    panel.invalidateShadow();
     PANEL.with(|p| *p.borrow_mut() = Some(panel));
 }
 
@@ -132,6 +133,29 @@ pub fn hide() {
     if let Some(panel) = PANEL.with(|p| p.borrow_mut().take()) {
         panel.orderOut(None);
     }
+}
+
+/// A stretchable rounded rectangle for the blur view's `maskImage`. AppKit clips the blur to it and shapes
+/// the window's shadow after it. A layer corner radius only clips the drawing: macOS 13 then casts the
+/// shadow of the whole, square window.
+fn rounded_mask(radius: f64) -> Retained<NSImage> {
+    let side = radius * 2.0 + 1.0;
+    let draw = RcBlock::new(move |rect: NSRect| -> Bool {
+        NSColor::blackColor().set();
+        NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, radius, radius).fill();
+        Bool::YES
+    });
+    let image = NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(side, side), false, &draw);
+    image.setCapInsets(NSEdgeInsets {
+        top: radius,
+        left: radius,
+        bottom: radius,
+        right: radius,
+    });
+    // The resizing mode stays at its default, stretch, which AppKit requires of a window's corner mask (it
+    // throws otherwise). Not set explicitly: objc2-app-kit 0.3.2 swaps `Stretch` and `Tile` on both Intel
+    // and Apple Silicon, so `NSImageResizingMode::Stretch` asks for tiling and the app aborts.
+    image
 }
 
 fn rect_of(r: NSRect) -> Rect {

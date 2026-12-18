@@ -148,6 +148,7 @@ fn fixture(version: &str) -> (TestServer, Manifest, String) {
                 sha256: sha(&mmproj),
             },
         ],
+        alternatives: vec![],
     };
     let mut files = HashMap::new();
     files.insert("model-Q4.gguf".to_string(), text);
@@ -282,6 +283,7 @@ fn should_switch_active_version_and_remove_old_one_when_activating() {
     let manifest = |v: &str| Manifest {
         version: v.into(),
         files: vec![],
+        alternatives: vec![],
     };
     activate(root.path(), &manifest("v1")).unwrap();
     assert_eq!(active_model(root.path()).unwrap().0, "v1");
@@ -307,6 +309,7 @@ fn should_resolve_flat_dir_when_no_active_version() {
         &Manifest {
             version: "v1".into(),
             files: vec![],
+            alternatives: vec![],
         },
     )
     .unwrap();
@@ -321,6 +324,7 @@ fn manifest_with(version: &str, name: &str) -> Manifest {
             size: 1,
             sha256: "0".repeat(64),
         }],
+        alternatives: vec![],
     }
 }
 

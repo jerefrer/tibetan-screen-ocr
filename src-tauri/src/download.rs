@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ocr_core::models::{ModelError, activate, download, fetch_manifest};
+use ocr_core::models::{ModelError, activate, cpu_has, download, fetch_manifest};
 use serde::Serialize;
 
 use crate::settings::Settings;
@@ -42,9 +42,20 @@ pub fn manifest_url(settings: &Settings, env: Option<String>, config: &str) -> S
         .unwrap_or_else(|| config.to_string())
 }
 
-/// Fetch the manifest, download and verify the files, make the version active. Emits `Running`
-/// while bytes arrive, then `Verifying` and `Done`, or `Paused` after a cancel, or `Error`.
+/// Fetch the manifest, download and verify the files this machine needs, make the version active. Emits
+/// `Running` while bytes arrive, then `Verifying` and `Done`, or `Paused` after a cancel, or `Error`.
 pub fn run_job(root: &Path, url: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(Progress)) {
+    run_job_for_cpu(root, url, cancel, emit, cpu_has)
+}
+
+/// [`run_job`] with the CPU features given by `has` (tests stand in for the real CPU).
+fn run_job_for_cpu(
+    root: &Path,
+    url: &str,
+    cancel: &AtomicBool,
+    emit: &mut dyn FnMut(Progress),
+    has: impl Fn(&str) -> bool,
+) {
     let event = |downloaded, total, state, message| Progress {
         downloaded,
         total,
@@ -52,7 +63,18 @@ pub fn run_job(root: &Path, url: &str, cancel: &AtomicBool, emit: &mut dyn FnMut
         message,
     };
     let manifest = match fetch_manifest(url) {
-        Ok(m) => m,
+        Ok(m) => {
+            let chosen = m.for_cpu(&has);
+            for (listed, used) in m.files.iter().zip(&chosen.files) {
+                if listed.name != used.name {
+                    crate::applog::log(&format!(
+                        "models: this processor gets {} instead of {}",
+                        used.name, listed.name
+                    ));
+                }
+            }
+            chosen
+        }
         Err(e) => return emit(event(0, 0, State::Error, Some(e.to_string()))),
     };
     let total: u64 = manifest.files.iter().map(|f| f.size).sum();
@@ -247,5 +269,41 @@ mod tests {
         let last = events.last().unwrap();
         assert_eq!((last.downloaded, last.total), (70_000, 70_000));
         assert!(ocr_core::models::active_model(root.path()).is_some());
+    }
+
+    #[test]
+    fn should_download_the_alternative_when_the_cpu_lacks_its_feature() {
+        let text = vec![7u8; 5_000];
+        let f16 = vec![9u8; 2_000];
+        let q8 = vec![3u8; 1_500];
+        let sum = |b: &[u8]| Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect::<String>();
+        let manifest = format!(
+            r#"{{"version":"v1","files":[{{"name":"model-Q4.gguf","size":{},"sha256":"{}"}},{{"name":"mmproj-f16.gguf","size":{},"sha256":"{}"}}],"alternatives":[{{"replaces":"mmproj-f16.gguf","when_cpu_lacks":"f16c","file":{{"name":"mmproj-q8.gguf","size":{},"sha256":"{}"}}}}]}}"#,
+            text.len(),
+            sum(&text),
+            f16.len(),
+            sum(&f16),
+            q8.len(),
+            sum(&q8)
+        );
+        let base = serve(HashMap::from([
+            ("manifest.json".to_string(), manifest.into_bytes()),
+            ("model-Q4.gguf".to_string(), text),
+            ("mmproj-f16.gguf".to_string(), f16),
+            ("mmproj-q8.gguf".to_string(), q8),
+        ]));
+        let root = tempfile::tempdir().unwrap();
+        let cancel = AtomicBool::new(false);
+
+        run_job_for_cpu(
+            root.path(),
+            &format!("{base}/manifest.json"),
+            &cancel,
+            &mut |_| {},
+            |f| f != "f16c",
+        );
+
+        let (_, files) = ocr_core::models::active_model(root.path()).expect("an active model");
+        assert_eq!(files.mmproj.file_name().unwrap(), "mmproj-q8.gguf");
     }
 }

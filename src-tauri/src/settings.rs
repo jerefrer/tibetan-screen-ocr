@@ -42,7 +42,7 @@ impl Default for Settings {
             join_lines: false,
             start_at_login: false,
             check_updates: true,
-            auto_install: false,
+            auto_install: true,
             model_manifest_url: None,
             feedback: Feedback::default(),
             success_sound: Some(crate::feedback::DEFAULT_SUCCESS.into()),
@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(s.shortcut, "CommandOrControl+Alt+Shift+T");
         assert_eq!(s.idle_minutes, Some(10));
         assert!(s.check_updates);
-        assert!(!s.auto_install);
+        assert!(s.auto_install);
     }
 
     #[test]
@@ -198,7 +198,7 @@ mod tests {
         assert_eq!(s.feedback, Feedback::Both);
         assert_eq!(s.success_sound.as_deref(), Some("app:drop4"));
         assert_eq!(s.failure_sound.as_deref(), Some("app:buzz"));
-        assert!(!s.auto_install);
+        assert!(s.auto_install);
     }
 
     #[test]

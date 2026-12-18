@@ -1,4 +1,4 @@
-import { formatBytes, invoke, invokeRaw, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
+import { formatBytes, invoke, invokeRaw, isLinux, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
 
 interface Settings {
   shortcut: string;
@@ -33,6 +33,12 @@ interface Progress {
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 let current: Settings;
+
+/// How the capture shortcut is set: "app" (the recorder below), "portal" (the desktop picks the keys and
+/// reports them) or "system" (the user binds `capture_command` in the desktop's keyboard settings).
+let support: "app" | "portal" | "system" = "app";
+/// The keys the desktop reports under "portal"; null until it has bound them.
+let portalTrigger: string | null = null;
 
 let sounds: Sound[] = [];
 
@@ -150,10 +156,36 @@ async function removeSound(id: string): Promise<void> {
   }
 }
 
+function showShortcut(s: Settings): void {
+  const field = $<HTMLInputElement>("shortcut");
+  field.hidden = support === "system";
+  field.value =
+    support === "portal" ? (portalTrigger ?? t("settings.shortcut_portal_pending")) : prettyShortcut(s.shortcut);
+}
+
+/// Read how this desktop lets the app have a shortcut and show the matching hint, command and keys. Runs
+/// again when the desktop's answer changes: a refused bind turns "portal" into "system".
+async function refreshShortcut(): Promise<void> {
+  support = await invoke<typeof support>("shortcut_support");
+  portalTrigger = support === "portal" ? await invoke<string | null>("portal_shortcut") : null;
+  const hint = { app: "settings.shortcut_hint", portal: "settings.shortcut_portal_hint", system: "settings.shortcut_system_hint" };
+  $("shortcut-hint").textContent = t(hint[support]);
+  const command = $("shortcut-command");
+  command.hidden = support !== "system";
+  if (support === "system") command.textContent = await invoke<string>("capture_command");
+  if (current) showShortcut(current);
+}
+
+async function setupShortcut(): Promise<void> {
+  // Listening first, so a change between the two reads is not lost.
+  if (isLinux) await listen("portal-trigger", () => void refreshShortcut());
+  await refreshShortcut();
+}
+
 function show(s: Settings): void {
-  $<HTMLInputElement>("shortcut").value = prettyShortcut(s.shortcut);
+  showShortcut(s);
   $<HTMLSelectElement>("idle").value = s.idle_minutes === null ? "never" : String(s.idle_minutes);
-  $<HTMLSelectElement>("format").value = s.wylie ? "wylie" : "unicode";
+  $<HTMLInputElement>(s.wylie ? "format-wylie" : "format-unicode").checked = true;
   // "Keep line breaks" is the opposite of joining lines.
   $<HTMLInputElement>("keep-lines").checked = !s.join_lines;
   $<HTMLInputElement>("start-at-login").checked = s.start_at_login;
@@ -234,6 +266,8 @@ function acceleratorFrom(e: KeyboardEvent): string | null {
 
 function wireShortcut(): void {
   const field = $<HTMLInputElement>("shortcut");
+  // Under "portal" the field only shows what the desktop reports: there is nothing to record.
+  if (support !== "app") return;
   field.addEventListener("focus", () => {
     field.value = t("settings.shortcut_recording");
     // The live shortcut must not start a capture while the user presses it to record it.
@@ -262,9 +296,11 @@ function wireControls(): void {
     const v = (e.target as HTMLSelectElement).value;
     void save({ ...current, idle_minutes: v === "never" ? null : Number(v) });
   });
-  $("format").addEventListener("change", (e) => {
-    void save({ ...current, wylie: (e.target as HTMLSelectElement).value === "wylie" });
-  });
+  for (const id of ["format-unicode", "format-wylie"]) {
+    $(id).addEventListener("change", (e) => {
+      void save({ ...current, wylie: (e.target as HTMLInputElement).value === "wylie" });
+    });
+  }
   $("keep-lines").addEventListener("change", (e) => {
     void save({ ...current, join_lines: !(e.target as HTMLInputElement).checked });
   });
@@ -289,6 +325,10 @@ function wireControls(): void {
   wireChipKeys($("success-sounds"));
   wireChipKeys($("failure-sounds"));
   const picker = $<HTMLInputElement>("sound-file");
+  // The formats this OS's player plays (WAV only on Windows).
+  void invoke<string[]>("importable_sound_formats").then((formats) => {
+    picker.accept = formats.map((f) => `.${f}`).join(",");
+  });
   picker.addEventListener("change", () => {
     const file = picker.files?.[0];
     picker.value = "";
@@ -362,6 +402,7 @@ async function main(): Promise<void> {
   $("version").textContent = t("about.version", { version: await invoke<string>("app_version") });
   sounds = await invoke<Sound[]>("list_sounds");
   current = await invoke<Settings>("get_settings");
+  await setupShortcut();
   show(current);
   wireShortcut();
   wireControls();

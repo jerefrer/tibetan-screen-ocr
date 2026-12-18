@@ -65,19 +65,113 @@ fn is_animated(state: EngineState) -> bool {
     matches!(state, EngineState::Loading | EngineState::Busy)
 }
 
-fn icon_bytes(state: EngineState, frame: u32) -> &'static [u8] {
-    match state {
-        EngineState::Stopped => include_bytes!("../icons/tray-stopped.png"),
-        EngineState::Ready => include_bytes!("../icons/tray-ready.png"),
-        EngineState::Loading | EngineState::Busy if frame.is_multiple_of(2) => {
-            include_bytes!("../icons/tray-busy-a.png")
-        }
-        EngineState::Loading | EngineState::Busy => include_bytes!("../icons/tray-busy-b.png"),
+/// The icon's colour. macOS tints a template icon for the menu bar itself; Windows shows it as drawn, so a
+/// black icon disappears on a dark taskbar.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Ink {
+    Black,
+    White,
+}
+
+fn icon_bytes(state: EngineState, frame: u32, ink: Ink) -> &'static [u8] {
+    let (black, white): (&'static [u8], &'static [u8]) = match state {
+        EngineState::Stopped => (
+            include_bytes!("../icons/tray-stopped.png"),
+            include_bytes!("../icons/tray-stopped-white.png"),
+        ),
+        EngineState::Ready => (
+            include_bytes!("../icons/tray-ready.png"),
+            include_bytes!("../icons/tray-ready-white.png"),
+        ),
+        EngineState::Loading | EngineState::Busy if frame.is_multiple_of(2) => (
+            include_bytes!("../icons/tray-busy-a.png"),
+            include_bytes!("../icons/tray-busy-a-white.png"),
+        ),
+        EngineState::Loading | EngineState::Busy => (
+            include_bytes!("../icons/tray-busy-b.png"),
+            include_bytes!("../icons/tray-busy-b-white.png"),
+        ),
+    };
+    match ink {
+        Ink::Black => black,
+        Ink::White => white,
     }
 }
 
+/// The ink for a taskbar whose `SystemUsesLightTheme` value is `light` (1 light, 0 dark). Windows before
+/// 10 1903 has no such value, and its taskbar is always dark.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn ink_for_taskbar(light: Option<u32>) -> Ink {
+    if light == Some(1) { Ink::Black } else { Ink::White }
+}
+
+/// The registry key holding the taskbar's theme.
+#[cfg(windows)]
+const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+#[cfg(windows)]
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
+
+/// Read each time the icon is drawn; `follow_taskbar_theme` redraws it when the theme changes.
+#[cfg(windows)]
+fn ink() -> Ink {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    let key = wide(PERSONALIZE_KEY);
+    let value = wide("SystemUsesLightTheme");
+    let mut data: u32 = 0;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    // SAFETY: NUL-terminated names, and a DWORD buffer whose size is passed with it.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut data).cast(),
+            &mut size,
+        )
+    };
+    ink_for_taskbar((status == 0).then_some(data))
+}
+
+#[cfg(not(windows))]
+fn ink() -> Ink {
+    Ink::Black
+}
+
+/// Redraw the icon whenever the taskbar's theme changes, so it never stays black on a newly dark taskbar.
+/// The app may have no window open, so it watches the registry value rather than a window message.
+#[cfg(windows)]
+fn follow_taskbar_theme(app: AppHandle) {
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET, RegCloseKey, RegNotifyChangeKeyValue,
+        RegOpenKeyExW,
+    };
+    let _ = std::thread::Builder::new().name("tray-theme".into()).spawn(move || {
+        let path = wide(PERSONALIZE_KEY);
+        let mut key: HKEY = std::ptr::null_mut();
+        // SAFETY: a NUL-terminated path and a valid out-pointer.
+        if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, path.as_ptr(), 0, KEY_NOTIFY, &mut key) } != 0 {
+            return;
+        }
+        // SAFETY: `key` is open; a synchronous call blocks until a value under it is written.
+        while unsafe { RegNotifyChangeKeyValue(key, 0, REG_NOTIFY_CHANGE_LAST_SET, std::ptr::null_mut(), 0) } == 0 {
+            let state = decode(SHOWN_STATE.load(Ordering::SeqCst));
+            // A blinking icon picks up the new ink at its next frame.
+            if !is_animated(state) {
+                show(&app, state, 0);
+            }
+        }
+        // SAFETY: opened above and no longer used.
+        unsafe { RegCloseKey(key) };
+    });
+}
+
 fn icon(state: EngineState, frame: u32) -> Image<'static> {
-    Image::from_bytes(icon_bytes(state, frame)).expect("tray icons are valid PNGs")
+    Image::from_bytes(icon_bytes(state, frame, ink())).expect("tray icons are valid PNGs")
 }
 
 fn show(app: &AppHandle, state: EngineState, frame: u32) {
@@ -191,10 +285,23 @@ pub fn build_menu(
         )?)
         .item(&MenuItem::with_id(app, id::ABOUT, t("tray.about"), true, None::<&str>)?)
         .item(&PredefinedMenuItem::separator(app)?)
-        .item(&MenuItem::with_id(app, id::QUIT, t("tray.quit"), true, Some("Cmd+Q"))?)
+        .item(&MenuItem::with_id(
+            app,
+            id::QUIT,
+            t("tray.quit"),
+            true,
+            QUIT_ACCELERATOR,
+        )?)
         .build()?;
     Ok((menu, items))
 }
+
+/// ⌘Q beside Quit, as every Mac menu shows it. Windows rejects a Command modifier, which stopped the
+/// app from starting there, and its tray menus show no shortcuts anyway.
+#[cfg(target_os = "macos")]
+const QUIT_ACCELERATOR: Option<&str> = Some("Cmd+Q");
+#[cfg(not(target_os = "macos"))]
+const QUIT_ACCELERATOR: Option<&str> = None;
 
 /// The menu itself, kept so an item can be added to it once an update is ready.
 struct TrayMenu(Menu<tauri::Wry>);
@@ -230,6 +337,8 @@ pub fn build(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
         .menu(&menu)
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .build(app)?;
+    #[cfg(windows)]
+    follow_taskbar_theme(app.clone());
     Ok(())
 }
 
@@ -252,7 +361,7 @@ fn on_menu(app: &AppHandle, menu_id: &str) {
         }
         id::OPEN_LOGS => {
             if let Some(dir) = log_path().parent() {
-                let _ = std::process::Command::new("open").arg(dir).spawn();
+                let _ = crate::open::open(dir);
             }
         }
         id::ABOUT => windows::open(app, Window::About),
@@ -267,12 +376,19 @@ fn on_menu(app: &AppHandle, menu_id: &str) {
 mod tests {
     use super::*;
 
+    const ALL: [EngineState; 4] = [
+        EngineState::Stopped,
+        EngineState::Loading,
+        EngineState::Ready,
+        EngineState::Busy,
+    ];
+
     #[test]
     fn should_alternate_frames_when_engine_is_loading_or_reading() {
         for state in [EngineState::Loading, EngineState::Busy] {
             assert!(is_animated(state));
-            assert_ne!(icon_bytes(state, 0), icon_bytes(state, 1));
-            assert_eq!(icon_bytes(state, 0), icon_bytes(state, 2));
+            assert_ne!(icon_bytes(state, 0, Ink::Black), icon_bytes(state, 1, Ink::Black));
+            assert_eq!(icon_bytes(state, 0, Ink::Black), icon_bytes(state, 2, Ink::Black));
         }
     }
 
@@ -280,8 +396,48 @@ mod tests {
     fn should_keep_one_icon_when_engine_is_stopped_or_ready() {
         for state in [EngineState::Stopped, EngineState::Ready] {
             assert!(!is_animated(state));
-            assert_eq!(icon_bytes(state, 0), icon_bytes(state, 1));
+            assert_eq!(icon_bytes(state, 0, Ink::Black), icon_bytes(state, 1, Ink::Black));
         }
-        assert_ne!(icon_bytes(EngineState::Stopped, 0), icon_bytes(EngineState::Ready, 0));
+        assert_ne!(
+            icon_bytes(EngineState::Stopped, 0, Ink::Black),
+            icon_bytes(EngineState::Ready, 0, Ink::Black)
+        );
+    }
+
+    #[test]
+    fn should_draw_every_icon_in_white_when_ink_is_white() {
+        for state in ALL {
+            for frame in 0..2 {
+                let white = image::load_from_memory(icon_bytes(state, frame, Ink::White))
+                    .unwrap()
+                    .to_rgba8();
+                let black = image::load_from_memory(icon_bytes(state, frame, Ink::Black))
+                    .unwrap()
+                    .to_rgba8();
+                assert!(white.pixels().filter(|p| p[3] > 0).all(|p| p.0[..3] == [255, 255, 255]));
+                let alpha = |i: &image::RgbaImage| i.pixels().map(|p| p[3]).collect::<Vec<_>>();
+                assert_eq!(
+                    alpha(&white),
+                    alpha(&black),
+                    "{state:?} frame {frame} has another shape"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn should_use_white_ink_when_the_taskbar_is_dark() {
+        assert_eq!(ink_for_taskbar(Some(0)), Ink::White);
+    }
+
+    #[test]
+    fn should_use_black_ink_when_the_taskbar_is_light() {
+        assert_eq!(ink_for_taskbar(Some(1)), Ink::Black);
+    }
+
+    #[test]
+    fn should_use_white_ink_when_windows_does_not_say() {
+        // Before Windows 10 1903 the taskbar was always dark, and the value did not exist.
+        assert_eq!(ink_for_taskbar(None), Ink::White);
     }
 }

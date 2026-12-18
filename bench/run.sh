@@ -11,7 +11,9 @@ cd "$root"
 mkdir -p build/bench
 cargo build --release -q -p tibetan-screen-ocr
 triple="$(rustc -vV | sed -n 's/^host: //p')"
-export TSO_LLAMA_SERVER="${TSO_LLAMA_SERVER:-$root/src-tauri/binaries/llama-server-$triple}"
+exe=""
+case "$triple" in *windows*) exe=".exe" ;; esac
+export TSO_LLAMA_SERVER="${TSO_LLAMA_SERVER:-$root/src-tauri/binaries/llama-server-$triple$exe}"
 
 status=0
 target/release/tibetan-screen-ocr ocr --format json \
@@ -24,4 +26,6 @@ if [ "$status" -gt 1 ] || [ ! -s build/bench/results.json ]; then
   echo "the OCR command failed (exit $status); see build/bench/stderr.log" >&2
   exit "$status"
 fi
-python3 bench/score.py build/bench/results.json
+# Windows runners have `python`, not always `python3`.
+python="$(command -v python3 || command -v python)"
+"$python" bench/score.py build/bench/results.json

@@ -11,7 +11,7 @@ use ocr_core::engine::{Engine, EngineConfig, ModelFiles, locate_server};
 use ocr_core::models::{models_root, resolve_model_dir};
 use ocr_core::supervisor::{EngineState, Supervisor};
 use ocr_core::text::OutputOptions;
-use tauri::{ActivationPolicy, AppHandle, Emitter, Manager, RunEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -122,6 +122,26 @@ pub fn change_settings(app: &AppHandle, from: &str, change: impl FnOnce(&mut Set
 
 pub fn notify(app: &AppHandle, body: String) {
     let _ = app.notification().builder().title(t("notify.title")).body(body).show();
+}
+
+/// What a launch that reached an already-running instance should do.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LaunchAction {
+    Capture,
+    OpenSettings,
+    Nothing,
+}
+
+/// Decide what a later launch means: `--capture` captures, a bare launch opens Settings (the way in
+/// when the desktop shows no tray icon), and any other flag (the debug ones) is left to `handle_args`.
+pub fn later_launch_action(args: &[String]) -> LaunchAction {
+    if args.iter().any(|a| a == "--capture") {
+        LaunchAction::Capture
+    } else if args.len() <= 1 {
+        LaunchAction::OpenSettings
+    } else {
+        LaunchAction::Nothing
+    }
 }
 
 /// Called for the first launch's arguments and for every later launch forwarded by single-instance.
@@ -245,10 +265,18 @@ fn capture_flow(app: &AppHandle) {
 
 /// A supervisor whose backend is the real engine on the active (or bundled/dev) model.
 fn new_supervisor(app: &AppHandle, idle: Option<Duration>) -> Supervisor {
-    let factory = Box::new(|| {
+    // On Linux the CPU backends ship as resources, beside nothing the server could find by itself.
+    let backend_dir = if cfg!(target_os = "linux") {
+        app.path().resource_dir().ok()
+    } else {
+        None
+    };
+    let factory = Box::new(move || {
         let server = locate_server()?;
         let model = ModelFiles::from_dir(&resolve_model_dir(&models_root()))?;
-        let engine = Engine::start(EngineConfig::new(server, model, log_path()))?;
+        let mut cfg = EngineConfig::new(server, model, log_path());
+        cfg.backend_dir = backend_dir.clone();
+        let engine = Engine::start(cfg)?;
         Ok(Box::new(engine) as Box<dyn ocr_core::supervisor::OcrBackend>)
     });
     let handle = app.clone();
@@ -260,7 +288,17 @@ fn new_supervisor(app: &AppHandle, idle: Option<Duration>) -> Supervisor {
     .with_events(Arc::new(|e| applog::log(&applog::engine_message(&e))))
 }
 
+/// Put panics in the app log too: a release build on Windows has no console, so stderr shows nothing.
+fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        applog::log(&format!("app: panicked: {info}"));
+        default(info);
+    }));
+}
+
 pub fn run(args: Vec<String>) -> ExitCode {
+    log_panics();
     let first_args = args.clone();
     let shortcuts = tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, _shortcut, event| {
@@ -274,6 +312,9 @@ pub fn run(args: Vec<String>) -> ExitCode {
         // Registered first, as the plugin requires.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             handle_args(app, &argv);
+            if later_launch_action(&argv) == LaunchAction::OpenSettings {
+                windows::open(app, Window::Settings);
+            }
         }))
         .plugin(shortcuts)
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -296,6 +337,9 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::save_settings,
             commands::pause_shortcut,
             commands::resume_shortcut,
+            commands::shortcut_support,
+            commands::capture_command,
+            commands::portal_shortcut,
             commands::model_status,
             commands::start_download,
             commands::pause_download,
@@ -306,6 +350,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::licences,
             commands::open_repository,
             commands::list_sounds,
+            commands::importable_sound_formats,
             commands::preview_sound,
             commands::add_custom_sound,
             commands::remove_custom_sound,
@@ -315,7 +360,9 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::set_auto_install,
         ])
         .setup(move |app| {
-            app.set_activation_policy(ActivationPolicy::Accessory);
+            // No Dock icon: the app lives in the menu bar.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let handle = app.handle().clone();
             applog::log(&format!("app: started, version {}", handle.package_info().version));
             feedback::set_app_sounds_dir(app.path().resource_dir()?.join("sounds"));
@@ -333,7 +380,12 @@ pub fn run(args: Vec<String>) -> ExitCode {
                 path,
                 capturing: Arc::new(AtomicBool::new(false)),
             });
-            if let Err(e) = handle.global_shortcut().register(shortcut.as_str()) {
+            #[cfg(target_os = "linux")]
+            crate::shortcut_linux::start(&handle, &shortcut);
+            // Under Wayland the desktop owns the keys: the plugin has nothing to register.
+            if commands::shortcut_support() == "app"
+                && let Err(e) = handle.global_shortcut().register(shortcut.as_str())
+            {
                 eprintln!("tibetan-screen-ocr: shortcut {shortcut}: {e}");
                 applog::log(&format!("shortcut: cannot register {shortcut}: {e}"));
                 notify(&handle, t_with("notify.shortcut_failed", &[("shortcut", &shortcut)]));
@@ -345,6 +397,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             updates::announce_unattended_update(&handle);
             updates::spawn_checks(handle.clone());
             updates::spawn_unattended_installs(handle.clone());
+            applog::log("app: ready");
             Ok(())
         })
         .build(tauri::generate_context!());
@@ -352,6 +405,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
         Ok(app) => app,
         Err(e) => {
             eprintln!("tibetan-screen-ocr: {e}");
+            applog::log(&format!("app: cannot start: {e}"));
             return ExitCode::FAILURE;
         }
     };
@@ -418,6 +472,28 @@ mod tests {
         assert!(apply_choice(&mut s, id::AUTO_INSTALL));
         assert!(!s.auto_install);
         assert!(s.check_updates, "unticking leaves the checks alone");
+    }
+
+    fn argv(args: &[&str]) -> Vec<String> {
+        args.iter().map(|a| a.to_string()).collect()
+    }
+
+    #[test]
+    fn should_open_settings_when_the_app_is_launched_again_without_arguments() {
+        let args = argv(&["/usr/bin/tibetan-screen-ocr"]);
+        assert_eq!(later_launch_action(&args), LaunchAction::OpenSettings);
+    }
+
+    #[test]
+    fn should_capture_when_launched_again_with_capture() {
+        let args = argv(&["/usr/bin/tibetan-screen-ocr", "--capture"]);
+        assert_eq!(later_launch_action(&args), LaunchAction::Capture);
+    }
+
+    #[test]
+    fn should_ignore_debug_flags_when_deciding() {
+        let args = argv(&["/usr/bin/tibetan-screen-ocr", "--preview-pill"]);
+        assert_eq!(later_launch_action(&args), LaunchAction::Nothing);
     }
 
     #[test]

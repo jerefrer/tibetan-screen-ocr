@@ -3,8 +3,10 @@
 import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL(".", import.meta.url).pathname;
+// fileURLToPath, not URL.pathname: on Windows the pathname is "/D:/…", which no file call accepts.
+const root = fileURLToPath(new URL(".", import.meta.url));
 const dist = join(root, "dist");
 const src = join(root, "src");
 

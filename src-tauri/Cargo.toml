@@ -1,6 +1,6 @@
 [package]
 name = "tibetan-screen-ocr"
-version = "0.3.2"
+version = "0.4.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "Select a region of the screen, get the Tibetan text in it"
@@ -16,7 +16,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 tempfile = "3"
-core-graphics = "0.25"
 tauri-plugin-global-shortcut = "2.4"
 tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-notification = "2.8"
@@ -28,10 +27,27 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Hide the settings window's unused minimise and zoom buttons, and draw the reading pill. Already in the
 # tree through Tauri.
 [target.'cfg(target_os = "macos")'.dependencies]
+core-graphics = "0.25"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString"] }
-objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSButton", "NSControl", "NSView", "NSResponder", "NSPanel", "NSVisualEffectView", "NSProgressIndicator", "NSTextField", "NSFont", "NSFontDescriptor", "NSColor", "NSScreen", "NSGraphics", "NSCell", "objc2-quartz-core"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSButton", "NSControl", "NSView", "NSResponder", "NSPanel", "NSVisualEffectView", "NSProgressIndicator", "NSTextField", "NSFont", "NSFontDescriptor", "NSColor", "NSScreen", "NSGraphics", "NSCell", "NSImage", "NSBezierPath", "block2", "objc2-core-foundation"] }
+block2 = "0.6"
+
+# The clipboard sequence number, the snipping overlay's process, sound playback and the CLI's console;
+# reading the clipboard's image. Both already in the tree through Tauri's Windows dependencies.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_System_Console", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+# The Screenshot portal (the desktop asks the user for the region) and the GlobalShortcuts portal (it picks
+# the capture keys under Wayland). Pure Rust over D-Bus.
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "screenshot", "global_shortcuts"] }
+# Reads the portal's signal streams. Already in the tree through ashpd.
+futures-util = { version = "0.3", default-features = false }
+# The X11 reading sign: a GTK popup painted with cairo and pango. GTK is already in the tree through Tauri;
+# pangocairo is the glue between the two (gtk does not re-export it).
+gtk = "0.19"
+pangocairo = "0.22"
 
 [dev-dependencies]
 sha2 = "0.10"

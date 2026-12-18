@@ -85,9 +85,9 @@ def main() -> int:
     ap.add_argument("--truth", default=ROOT / "spike/testset2/truth.json")
     ap.add_argument("--baseline", default=ROOT / "bench/baseline.json")
     args = ap.parse_args()
-    report = json.loads(Path(args.results).read_text())
-    truth = json.loads(Path(args.truth).read_text())
-    baseline = json.loads(Path(args.baseline).read_text())
+    report = json.loads(Path(args.results).read_text(encoding="utf-8"))
+    truth = json.loads(Path(args.truth).read_text(encoding="utf-8"))
+    baseline = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
 
     rows, missing = rows_from_report(report, truth, baseline["stems"])
     summary = summarize(rows)

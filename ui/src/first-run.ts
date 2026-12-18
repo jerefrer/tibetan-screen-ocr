@@ -1,4 +1,17 @@
-import { clearTitleBar, closeWindow, formatBytes, invoke, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
+import {
+  clearTitleBar,
+  closeWindow,
+  formatBytes,
+  invoke,
+  isLinux,
+  isMac,
+  listen,
+  loadLocale,
+  prettyShortcut,
+  resizeWindow,
+  revealWindow,
+  t,
+} from "./i18n";
 
 interface Progress {
   downloaded: number;
@@ -19,11 +32,38 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 let modelReady = false;
 let screenReady = false;
 let shortcut = "";
+/// How the capture shortcut is set (see the settings window): under "system" the user binds `command`.
+let support: "app" | "portal" | "system" = "app";
+let command = "";
+/// The keys a Wayland desktop reports for the shortcut; null until it has bound them.
+let portalTrigger: string | null = null;
 
 function refreshReady(): void {
   const ready = $("ready");
-  ready.hidden = !(modelReady && screenReady);
-  ready.textContent = t("first_run.ready", { shortcut: prettyShortcut(shortcut) });
+  const done = modelReady && screenReady;
+  // Where no key can be pressed yet, the way to capture is shown at once, not after the other steps.
+  ready.hidden = !done && support !== "system";
+  if (support === "system") {
+    const hint = t("settings.shortcut_system_hint");
+    ready.textContent = done ? t("first_run.ready_system", { hint }) : hint;
+    const code = document.createElement("code");
+    code.className = "command";
+    code.textContent = command;
+    ready.append(code);
+  } else if (support === "portal" && portalTrigger === null) {
+    ready.textContent = t("first_run.ready_portal_pending");
+  } else {
+    ready.textContent = t("first_run.ready", { shortcut: portalTrigger ?? prettyShortcut(shortcut) });
+  }
+}
+
+/// Read how this desktop lets the app have a shortcut; again when it changes (a refused bind turns
+/// "portal" into "system").
+async function refreshShortcut(): Promise<void> {
+  support = await invoke<typeof support>("shortcut_support");
+  portalTrigger = support === "portal" ? await invoke<string | null>("portal_shortcut") : null;
+  if (support === "system") command = await invoke<string>("capture_command");
+  refreshReady();
 }
 
 function showProgress(p: Progress): void {
@@ -79,6 +119,9 @@ async function pollScreenRecording(): Promise<void> {
 async function main(): Promise<void> {
   await loadLocale();
   shortcut = (await invoke<Settings>("get_settings")).shortcut;
+  // Listening first, so a change between the two reads is not lost.
+  if (isLinux) await listen("portal-trigger", () => void refreshShortcut());
+  await refreshShortcut();
   await listen<Progress>("download-progress", showProgress);
 
   const model = await invoke<ModelStatus>("model_status");
@@ -100,10 +143,25 @@ async function main(): Promise<void> {
   $("open-screen").addEventListener("click", () => void invoke("open_screen_recording_settings"));
   $("close").addEventListener("click", () => void closeWindow());
 
-  await pollScreenRecording();
-  await clearTitleBar();
-  await revealWindow();
-  setInterval(() => void pollScreenRecording(), 1500);
+  if (isMac) {
+    await pollScreenRecording();
+    await clearTitleBar();
+    await revealWindow();
+    setInterval(() => void pollScreenRecording(), 1500);
+  } else {
+    await dropScreenStep();
+    await revealWindow();
+  }
+}
+
+/// Only macOS asks permission to read the screen: elsewhere the step goes, and the window loses its height.
+async function dropScreenStep(): Promise<void> {
+  const bottom = (): number => $("close").getBoundingClientRect().bottom;
+  const before = bottom();
+  $("screen-step").hidden = true;
+  screenReady = true;
+  refreshReady();
+  await resizeWindow(window.innerWidth, window.innerHeight - (before - bottom()));
 }
 
 void main();

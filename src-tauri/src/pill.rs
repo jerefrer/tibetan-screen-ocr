@@ -12,19 +12,27 @@ use tauri::AppHandle;
 
 use crate::locale::t;
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod raster;
+#[cfg(windows)]
+mod windows;
 
 /// How long reading may take before the pill appears.
 pub const SHOW_AFTER: Duration = Duration::from_secs(1);
 
 /// Space between the cursor and the pill.
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), allow(dead_code))]
 const GAP: f64 = 12.0;
 /// Space kept between the pill and the edges of the usable screen.
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), allow(dead_code))]
 const MARGIN: f64 = 8.0;
 
 /// A rectangle in screen points, origin at its bottom-left corner, y going up (AppKit's convention).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), allow(dead_code))]
 pub struct Rect {
     pub x: f64,
     pub y: f64,
@@ -32,6 +40,7 @@ pub struct Rect {
     pub height: f64,
 }
 
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), allow(dead_code))]
 impl Rect {
     fn contains(&self, (x, y): (f64, f64)) -> bool {
         x >= self.x && x <= self.x + self.width && y >= self.y && y <= self.y + self.height
@@ -40,6 +49,7 @@ impl Rect {
 
 /// One screen: its whole frame, and the part the menu bar and Dock leave free.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(any(target_os = "macos", windows, target_os = "linux")), allow(dead_code))]
 pub struct Display {
     pub frame: Rect,
     pub visible: Rect,
@@ -47,24 +57,64 @@ pub struct Display {
 
 /// Where the pill's bottom-left corner goes. Below and to the right of the cursor, which rests on the
 /// corner where the selection ended; on the other side when that would leave the cursor's screen; always
-/// inside that screen's usable area. Coordinates are AppKit's (y up).
-pub fn place(cursor: (f64, f64), size: (f64, f64), displays: &[Display]) -> (f64, f64) {
+/// inside that screen's usable area. Coordinates are AppKit's (y up); `scale` turns the gap and margin
+/// into the coordinates' unit (1.0 for AppKit's points).
+pub fn place(cursor: (f64, f64), size: (f64, f64), displays: &[Display], scale: f64) -> (f64, f64) {
     let (cx, cy) = cursor;
     let (width, height) = size;
-    let (mut x, mut y) = (cx + GAP, cy - GAP - height);
+    let (gap, margin) = (GAP * scale, MARGIN * scale);
+    let (mut x, mut y) = (cx + gap, cy - gap - height);
     let Some(display) = displays.iter().find(|d| d.frame.contains(cursor)).or(displays.first()) else {
         return (x, y);
     };
     let v = display.visible;
-    let (left, right) = (v.x + MARGIN, v.x + v.width - MARGIN);
-    let (bottom, top) = (v.y + MARGIN, v.y + v.height - MARGIN);
+    let (left, right) = (v.x + margin, v.x + v.width - margin);
+    let (bottom, top) = (v.y + margin, v.y + v.height - margin);
     if x + width > right {
-        x = cx - GAP - width;
+        x = cx - gap - width;
     }
     if y < bottom {
-        y = cy + GAP;
+        y = cy + gap;
     }
     (x.min(right - width).max(left), y.min(top - height).max(bottom))
+}
+
+/// A rectangle with y going down (Windows' convention): its top-left corner and size.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TopDown {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+impl TopDown {
+    /// The same rectangle with y going up: mirrored about the x axis.
+    fn flipped(self) -> Rect {
+        Rect {
+            x: self.left,
+            y: -(self.top + self.height),
+            width: self.width,
+            height: self.height,
+        }
+    }
+}
+
+/// [`place`] for coordinates with y going down: each screen's whole area and work area, the cursor, and
+/// the pill's top-left corner in the result.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+pub fn place_top_down(cursor: (f64, f64), size: (f64, f64), screens: &[(TopDown, TopDown)], scale: f64) -> (f64, f64) {
+    let displays: Vec<Display> = screens
+        .iter()
+        .map(|(frame, work)| Display {
+            frame: frame.flipped(),
+            visible: work.flipped(),
+        })
+        .collect();
+    let (x, bottom) = place((cursor.0, -cursor.1), size, &displays, scale);
+    (x, -(bottom + size.1))
 }
 
 /// Runs `show` once `delay` has passed, then `hide` when dropped; neither if dropped before `delay`.
@@ -120,7 +170,39 @@ pub fn while_reading(app: &AppHandle) -> Delayed {
             },
         )
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        let _ = app;
+        let cursor = windows::cursor_location();
+        let text = t("pill.reading");
+        after(SHOW_AFTER, move || windows::show(cursor, &text), windows::hide)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use crate::shortcut_linux::session_from_env;
+        match linux::reading_sign(session_from_env(|name| std::env::var(name).ok())) {
+            linux::Sign::Pill => {
+                let cursor = linux::cursor_location(app);
+                let (on_show, on_hide) = (app.clone(), app.clone());
+                after(
+                    SHOW_AFTER,
+                    move || {
+                        let text = t("pill.reading");
+                        let _ = on_show.run_on_main_thread(move || linux::show(cursor, &text));
+                    },
+                    move || {
+                        let _ = on_hide.run_on_main_thread(linux::hide);
+                    },
+                )
+            }
+            // Hiding does nothing: the result's own notification follows.
+            linux::Sign::Notification => {
+                let app = app.clone();
+                after(SHOW_AFTER, move || crate::app::notify(&app, t("pill.reading")), || {})
+            }
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         let _ = (app, t);
         after(SHOW_AFTER, || {}, || {})
@@ -180,41 +262,82 @@ mod tests {
 
     #[test]
     fn should_place_pill_below_right_of_cursor_when_there_is_room() {
-        assert_eq!(place((500.0, 400.0), SIZE, &displays()), (512.0, 354.0));
+        assert_eq!(place((500.0, 400.0), SIZE, &displays(), 1.0), (512.0, 354.0));
     }
 
     #[test]
     fn should_place_pill_left_of_cursor_when_right_edge_is_too_close() {
-        assert_eq!(place((1400.0, 400.0), SIZE, &displays()), (1208.0, 354.0));
+        assert_eq!(place((1400.0, 400.0), SIZE, &displays(), 1.0), (1208.0, 354.0));
     }
 
     #[test]
     fn should_place_pill_above_cursor_when_bottom_edge_is_too_close() {
-        assert_eq!(place((500.0, 30.0), SIZE, &displays()), (512.0, 42.0));
+        assert_eq!(place((500.0, 30.0), SIZE, &displays(), 1.0), (512.0, 42.0));
     }
 
     #[test]
     fn should_keep_pill_on_the_cursor_screen_when_cursor_is_on_second_screen() {
-        let (x, y) = place((3350.0, 1070.0), SIZE, &displays());
+        let (x, y) = place((3350.0, 1070.0), SIZE, &displays(), 1.0);
         assert_eq!((x, y), (3158.0, 1013.0));
         assert!(x >= 1440.0 && x + SIZE.0 <= 3360.0);
     }
 
     #[test]
     fn should_keep_pill_below_menu_bar_when_cursor_is_in_it() {
-        let (_, y) = place((500.0, 899.0), SIZE, &displays());
+        let (_, y) = place((500.0, 899.0), SIZE, &displays(), 1.0);
         assert!(y + SIZE.1 <= 875.0 - MARGIN, "{y}");
     }
 
     #[test]
     fn should_use_first_screen_when_cursor_is_on_none() {
-        let (x, y) = place((-5000.0, -5000.0), SIZE, &displays());
+        let (x, y) = place((-5000.0, -5000.0), SIZE, &displays(), 1.0);
         assert_eq!((x, y), (MARGIN, MARGIN));
     }
 
     #[test]
     fn should_place_pill_beside_cursor_when_no_screen_is_known() {
-        assert_eq!(place((500.0, 400.0), SIZE, &[]), (512.0, 354.0));
+        assert_eq!(place((500.0, 400.0), SIZE, &[], 1.0), (512.0, 354.0));
+    }
+
+    /// A 1920x1080 screen with a 40-pixel taskbar at the bottom, y going down.
+    fn screens_top_down() -> Vec<(TopDown, TopDown)> {
+        let frame = TopDown {
+            left: 0.0,
+            top: 0.0,
+            width: 1920.0,
+            height: 1080.0,
+        };
+        vec![(
+            frame,
+            TopDown {
+                height: 1040.0,
+                ..frame
+            },
+        )]
+    }
+
+    #[test]
+    fn should_place_pill_below_right_of_cursor_when_y_goes_down() {
+        assert_eq!(
+            place_top_down((500.0, 400.0), SIZE, &screens_top_down(), 1.0),
+            (512.0, 412.0)
+        );
+    }
+
+    #[test]
+    fn should_place_pill_above_cursor_when_the_taskbar_is_too_close() {
+        assert_eq!(
+            place_top_down((500.0, 1030.0), SIZE, &screens_top_down(), 1.0),
+            (512.0, 984.0)
+        );
+    }
+
+    #[test]
+    fn should_scale_the_gap_with_the_monitor() {
+        assert_eq!(
+            place_top_down((500.0, 400.0), SIZE, &screens_top_down(), 1.5),
+            (518.0, 418.0)
+        );
     }
 
     type Log = Arc<Mutex<Vec<&'static str>>>;

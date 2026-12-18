@@ -31,11 +31,29 @@ pub const DEFAULT_SUCCESS: &str = "app:drop4";
 pub const DEFAULT_FAILURE: &str = "app:buzz";
 /// The id of macOS's own screenshot sound.
 pub const SCREENSHOT: &str = "screenshot";
-/// The prefix of a sound from `/System/Library/Sounds`, followed by its name without extension.
+/// The prefix of a sound from the OS's sounds folder, followed by its name without extension.
 const SYSTEM_PREFIX: &str = "system:";
+#[cfg(target_os = "macos")]
 const SCREENSHOT_PATH: &str =
     "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif";
+#[cfg(target_os = "macos")]
 const SYSTEM_SOUNDS_DIR: &str = "/System/Library/Sounds";
+#[cfg(target_os = "macos")]
+const SYSTEM_EXTENSION: &str = "aiff";
+// Windows has no screenshot sound file: the id resolves to nothing there.
+#[cfg(windows)]
+const SCREENSHOT_PATH: &str = "";
+#[cfg(windows)]
+const SYSTEM_SOUNDS_DIR: &str = r"C:\Windows\Media";
+#[cfg(windows)]
+const SYSTEM_EXTENSION: &str = "wav";
+// Linux: the freedesktop sound theme, which ships Ogg Vorbis files.
+#[cfg(target_os = "linux")]
+const SCREENSHOT_PATH: &str = "/usr/share/sounds/freedesktop/stereo/camera-shutter.oga";
+#[cfg(target_os = "linux")]
+const SYSTEM_SOUNDS_DIR: &str = "/usr/share/sounds/freedesktop/stereo";
+#[cfg(target_os = "linux")]
+const SYSTEM_EXTENSION: &str = "oga";
 
 /// The folder of the app's own sounds, inside the bundle's resources; set once at startup.
 static APP_SOUNDS_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -102,7 +120,7 @@ pub fn custom_sound(file: &str) -> Sound {
     }
 }
 
-/// The sounds that exist: the app's own, the user's own, the screenshot sound, then every `.aiff` of the
+/// The sounds that exist: the app's own, the user's own, the screenshot sound, then every sound file of the
 /// system folder by name. `label` turns a locale key into the text shown.
 pub fn list_sounds(roots: &SoundRoots, label: &dyn Fn(&str) -> String) -> Vec<Sound> {
     let mut sounds: Vec<Sound> = APP_SOUNDS
@@ -128,9 +146,11 @@ pub fn list_sounds(roots: &SoundRoots, label: &dyn Fn(&str) -> String) -> Vec<So
         .flatten()
         .filter_map(|entry| {
             let path = entry.path();
-            let is_aiff = path.extension().is_some_and(|e| e == "aiff");
+            let is_sound = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case(SYSTEM_EXTENSION));
             let name = path.file_stem()?.to_str()?.to_owned();
-            (is_aiff && is_plain_name(&name)).then_some(name)
+            (is_sound && is_plain_name(&name)).then_some(name)
         })
         .collect();
     names.sort();
@@ -165,20 +185,90 @@ pub fn resolve(id: &str, roots: &SoundRoots) -> Option<PathBuf> {
         custom_sounds::path_for(roots.custom_dir, id)?
     } else {
         let name = id.strip_prefix(SYSTEM_PREFIX).filter(|n| is_plain_name(n))?;
-        roots.system_dir.join(format!("{name}.aiff"))
+        roots.system_dir.join(format!("{name}.{SYSTEM_EXTENSION}"))
     };
     path.is_file().then_some(path)
 }
 
-/// Play the sound `id` with `afplay`, without waiting for it. Unknown ids and failures are silent.
+/// Play the sound `id` without waiting for it. Unknown ids and failures are silent.
 pub fn play(id: &str) {
     let Some(path) = resolve(id, &installed_roots()) else {
         return;
     };
+    play_file(&path);
+}
+
+/// macOS: `afplay`, which plays every format the sound lists offer.
+#[cfg(target_os = "macos")]
+fn play_file(path: &Path) {
     if let Ok(mut child) = std::process::Command::new("/usr/bin/afplay").arg(path).spawn() {
         // Reap it off the caller's thread so it neither blocks a capture nor lingers as a zombie.
         let _ = std::thread::Builder::new()
             .name("afplay".into())
+            .spawn(move || child.wait());
+    }
+}
+
+/// Windows: `PlaySound`, which plays WAV files (the only format offered there) in the background.
+#[cfg(windows)]
+fn play_file(path: &Path) {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    // SAFETY: a NUL-terminated path; with SND_ASYNC the system copies what it needs before returning.
+    unsafe {
+        PlaySoundW(
+            wide.as_ptr(),
+            std::ptr::null_mut(),
+            SND_FILENAME | SND_ASYNC | SND_NODEFAULT,
+        );
+    }
+}
+
+/// The players Linux desktops ship, in order of preference: `pw-play` (PipeWire), `paplay` (PulseAudio),
+/// then `aplay` (ALSA, WAV only).
+#[cfg(target_os = "linux")]
+const PLAYERS: [&str; 3] = ["pw-play", "paplay", "aplay"];
+
+/// The first of `PLAYERS` that `installed` reports.
+#[cfg(target_os = "linux")]
+pub(crate) fn player(installed: impl Fn(&str) -> bool) -> Option<&'static str> {
+    PLAYERS.into_iter().find(|p| installed(p))
+}
+
+/// Whether `player` can play the file: `aplay` reads WAV only, the others read Ogg too.
+#[cfg(target_os = "linux")]
+fn playable_by(player: &str, path: &Path) -> bool {
+    player != "aplay" || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+}
+
+/// Whether `program` is an executable on `PATH`.
+#[cfg(target_os = "linux")]
+fn on_path(program: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|dir| {
+            dir.join(program)
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+    })
+}
+
+/// Linux: the first installed of `pw-play`, `paplay` and `aplay`. No player, or one that cannot read the
+/// file, is silence, as an unknown sound is.
+#[cfg(target_os = "linux")]
+fn play_file(path: &Path) {
+    let Some(program) = player(on_path) else {
+        return;
+    };
+    if !playable_by(program, path) {
+        return;
+    }
+    if let Ok(mut child) = std::process::Command::new(program).arg(path).spawn() {
+        // Reap it off the caller's thread so it neither blocks a capture nor lingers as a zombie.
+        let _ = std::thread::Builder::new()
+            .name(program.into())
             .spawn(move || child.wait());
     }
 }
@@ -227,7 +317,7 @@ mod tests {
         let system = dir.join("Sounds");
         std::fs::create_dir_all(&system).unwrap();
         for name in ["Glass", "Basso", "Tink"] {
-            std::fs::write(system.join(format!("{name}.aiff")), b"FORM").unwrap();
+            std::fs::write(system.join(format!("{name}.{SYSTEM_EXTENSION}")), b"FORM").unwrap();
         }
         std::fs::write(system.join("readme.txt"), b"not a sound").unwrap();
         let screenshot = dir.join("Screen Capture.aif");
@@ -277,7 +367,10 @@ mod tests {
             system_dir: &system,
         };
         assert_eq!(resolve("screenshot", &roots), Some(screenshot.clone()));
-        assert_eq!(resolve("system:Glass", &roots), Some(system.join("Glass.aiff")));
+        assert_eq!(
+            resolve("system:Glass", &roots),
+            Some(system.join(format!("Glass.{SYSTEM_EXTENSION}")))
+        );
         assert_eq!(resolve("app:drop4", &roots), Some(app.join("drop4.wav")));
         assert_eq!(resolve("app:buzz", &roots), Some(app.join("buzz.wav")));
         assert_eq!(resolve("custom:my ding.m4a", &roots), Some(custom.join("my ding.m4a")));
@@ -466,5 +559,45 @@ mod tests {
         for outcome in [copied(), failed(), CaptureOutcome::NoText] {
             assert_eq!(feedback_actions(&outcome, &s).sound, None, "{outcome:?}");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn should_prefer_pipewire_when_every_player_is_installed() {
+        assert_eq!(player(|_| true), Some("pw-play"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn should_fall_back_to_paplay_when_pipewire_is_missing() {
+        assert_eq!(player(|p| p != "pw-play"), Some("paplay"));
+        assert_eq!(player(|p| p == "aplay"), Some("aplay"));
+        assert_eq!(player(|_| false), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn should_list_freedesktop_sounds_when_the_theme_is_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        for file in ["bell.oga", "complete.oga", "notes.txt"] {
+            std::fs::write(dir.path().join(file), b"OggS").unwrap();
+        }
+        let nothing = dir.path().join("missing");
+        let roots = SoundRoots {
+            app_dir: &nothing,
+            custom_dir: &nothing,
+            screenshot: &nothing,
+            system_dir: dir.path(),
+        };
+        let ids: Vec<String> = list_sounds(&roots, &label).into_iter().map(|s| s.id).collect();
+        assert_eq!(ids, ["system:bell", "system:complete"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn should_skip_ogg_sounds_when_aplay_is_the_only_player() {
+        assert!(!playable_by("aplay", Path::new("bell.oga")));
+        assert!(playable_by("aplay", Path::new("drop4.wav")));
+        assert!(playable_by("paplay", Path::new("bell.oga")));
     }
 }

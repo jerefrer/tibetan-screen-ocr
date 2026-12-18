@@ -1,8 +1,9 @@
 # Tibetan Screen OCR
 
-Select a region of the screen, get the Tibetan text in it, offline. A macOS menu bar app (Apple Silicon
-and Intel, macOS 12 or later): press the shortcut, drag over Tibetan text, and the recognised text is on the
-clipboard. It also has a command line that reads image files. Design:
+Select a region of the screen, get the Tibetan text in it, offline. A menu bar (tray) app for macOS
+(Apple Silicon and Intel, macOS 12 or later), Windows 10 and 11 (x86_64) and Linux (x86_64, a first version,
+see "Linux"): press the shortcut, drag over Tibetan text, and the recognised text is on the clipboard. It
+also has a command line that reads image files. Design:
 `docs/superpowers/specs/2026-12-11-screen-ocr-tool-design.md`.
 
 It is an unofficial tool. It runs the [Yigdzin OCR model by BDRC](https://huggingface.co/BDRC/tibetan-ocr)
@@ -10,6 +11,41 @@ It is an unofficial tool. It runs the [Yigdzin OCR model by BDRC](https://huggin
 patch for the model's image-token positions (`third_party/llama.cpp/`). The capture sounds are CC0, by
 [Kenney](https://kenney.nl) and, on [Freesound](https://freesound.org), JeffPearson, Sadiquecat and ciapaqua
 (`src-tauri/sounds/CREDITS.md`).
+
+## Linux
+
+Released from 0.4.0 as a first version, for x86_64 only: a `.deb` and an AppImage. The build floor is Ubuntu 22.04, so the
+bundles are expected to run on distributions with glibc 2.35+ and webkit2gtk-4.1, such as Ubuntu 22.04+; they are not tested on others.
+
+- **Install:** `sudo apt install ./Tibetan*.deb`, or `chmod +x` the AppImage and run it. If the AppImage does not start, install
+  `libfuse2`; some newer Ubuntu releases do not include it.
+- **The tray icon** needs AppIndicator support. Ubuntu's GNOME has it preinstalled; on other GNOME
+  desktops install the AppIndicator extension. If no icon appears, launch the app again: a second launch
+  opens Settings.
+- **The capture shortcut.** Under X11 the app registers it itself. Under Wayland an app cannot grab keys, so
+  the app asks the desktop's GlobalShortcuts portal for one (only recent GNOME and KDE releases offer it); where the
+  portal is missing or refuses, Settings and the first-run window show the command to bind yourself in the
+  desktop's keyboard settings: `<path of the AppImage> --capture`, or `tibetan-screen-ocr --capture` for the
+  `.deb`.
+- **Capture.** The app asks the desktop's Screenshot portal for a region (xdg-desktop-portal with the GNOME
+  or KDE backend, `xdg-desktop-portal-gnome` or `xdg-desktop-portal-kde`). The portal leaves its screenshot
+  in your Pictures folder; the app deletes that file once it has read it. Without a portal, it runs the
+  first of `gnome-screenshot`, `spectacle` or `maim` that is installed; with none of them it says so.
+- **Sounds** are played with `pw-play`, `paplay` or `aplay` (the first found; `aplay` reads WAV only, so
+  the freedesktop `.oga` sounds need one of the other two). Without a player the capture is silent.
+- **Reading indicator.** A slow capture shows a pill beside the selection under X11. Under Wayland an app
+  cannot place a window there, so a "Reading..." notification is shown instead. The pill is dark only when the
+  GTK theme's name ends in `-dark` (for example Yaru-dark).
+- **Start at login** from an AppImage records the AppImage's path (`$APPIMAGE`). The entry goes stale if
+  you move the file, or if you switch between the `.deb` and the AppImage: turn the setting off and on
+  again to rewrite it.
+- **The engine** runs on the CPU with one backend per processor generation (about 5 s a capture on a
+  GitHub runner, core CER 3.65% on the bench).
+- **Known gap:** the command line (`tibetan-screen-ocr ocr`) of the `.deb` cannot start the engine, which
+  does not find its libraries; the app itself is not affected.
+- Seen on a real desktop only in part: in an Ubuntu 24.04 VM under GNOME Wayland, the app starts and the
+  engine loads; the Wayland shortcut portal, the X11 pill and a full capture have not been tried on a real
+  desktop yet.
 
 ## Building
 
@@ -20,12 +56,16 @@ scripts/build-llama-server.sh      # patched llama-server -> src-tauri/binaries/
 cargo build --release              # -> target/release/tibetan-screen-ocr
 ```
 
-The model files are not in git. Until the model repository is published, convert them as described in
-`spike/README.md` (text model Q4_K_M + vision encoder f16).
+The model files are not in git. Download them from
+[frerejeremy/tibetan-ocr-GGUF](https://huggingface.co/frerejeremy/tibetan-ocr-GGUF), or convert them as
+described in `spike/README.md` (text model Q4_K_M + vision encoder f16).
 
 ## Building the app
 
-Needs Rust 1.88+, Node 22+, CMake and the Xcode command line tools.
+Needs Rust 1.88+, Node 22+, CMake and the Xcode command line tools (on Linux: a C++ compiler and the
+WebKitGTK 4.1, AppIndicator, librsvg, libxdo, OpenSSL and patchelf development packages, as in
+`.github/workflows/ci.yml`; `npx tauri build` then writes an AppImage and a `.deb` under
+`target/release/bundle/`).
 
 ```sh
 npm ci

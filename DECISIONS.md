@@ -274,3 +274,147 @@
 **Revisit if:** Users find the pill distracting on fast Macs (raise the delay), or want progress for long multi-band captures.
 
 ---
+
+## 2026-12-12 — Models in the local data folder
+**Chosen:** User decision to keep models in `dirs::data_local_dir()` (`%LOCALAPPDATA%` on Windows) rather than `dirs::data_dir()` (`%APPDATA%`, which roams). Settings and custom sounds stay in the roaming folder. No code moves existing models: the only Windows installs are Jérémy's two test machines, moved by hand.
+**Alternatives:** Keep `%APPDATA%`; move the folder at startup.
+**Why:** A roaming profile copies `%APPDATA%` between PCs at every sign-in, which a 1.1 GB model must not ride along with. On macOS and Linux the two folders are the same, so nothing changes there.
+**Trade-offs:** A pre-release Windows install loses its model until it is moved or downloaded again.
+**Revisit if:** Never, unless the model becomes small.
+
+---
+
+## 2026-12-12 — Our own selection overlay on Windows
+**Chosen:** User decision to draw the region selection ourselves on Windows instead of opening the Snipping Tool (`ms-screenclip:`). My calls: a native Win32 window, not a webview, spanning the virtual screen; the screens are captured first and shown frozen and dimmed, the selection at full brightness; Esc or a right click cancels; the crop comes from the frozen capture, so nothing goes through the clipboard.
+**Alternatives:** Keep the Snipping Tool and ask users to turn off its auto-save; a Tauri webview overlay.
+**Why:** The Snipping Tool is broken or missing on some PCs (Jérémy's Windows 10 ThinkPad: Win+Shift+S itself does nothing), shows its own "Screenshot copied" toast, saves every capture to `Pictures\Screenshots` by default, and replaces the clipboard with an image. A webview overlay would take a noticeable moment to appear and complicates spanning monitors with different scales.
+**Trade-offs:** More code we own (capture, drawing, multi-monitor, DPI); no live content under the selection, since the screens are frozen.
+**Revisit if:** Windows offers a selection API that returns pixels to the caller without the toast or the saved file.
+
+---
+
+## 2026-12-12 — One CPU backend per processor generation on Windows
+**Chosen:** User decision for the approach upstream llama.cpp uses in its own Windows builds: `GGML_BACKEND_DL` with `GGML_CPU_ALL_VARIANTS`, so the server loads, at start, the CPU backend DLL that suits the PC (plain x86-64, SSE4.2, Sandy Bridge, Haswell, the AVX-512 generations, Alder Lake). My calls: MSVC rather than upstream's clang (the toolchain already in use; it skips only the Ivy Bridge, Piledriver, Zen 4 and Cooper Lake variants, whose PCs fall back to the one below); the C++ runtime stays linked into every DLL; OpenMP off, since MSVC's needs `vcomp140.dll`; the DLLs ship next to the sidecar through `tauri.windows.conf.json`. CI runs the server on a tiny public model natively and under Intel SDE as a Sandy Bridge and a Nehalem.
+**Alternatives:** Keep one Haswell-baseline binary (fails on older PCs); ship two servers, Haswell and a no-AVX fallback, chosen by the app (fewer files, but 2011–2013 PCs would get the slowest one).
+**Why:** The Haswell baseline, right for Intel Macs, crashed on Jérémy's Windows 10 ThinkPad with `0xc000001d` (illegal instruction): many Windows PCs still in use predate AVX2. Per-generation backends cover every x86-64 PC and give newer ones their best code.
+**Trade-offs:** About a dozen DLLs in the install folder instead of one exe; a longer llama.cpp build in CI; each DLL carries its own copy of the C++ runtime, which is safe only because ggml and llama talk across DLLs through C APIs.
+**Revisit if:** A crash points at memory crossing DLLs (switch to the shared runtime shipped app-local), or the Windows bench shows the thread pool slower than OpenMP.
+
+---
+
+## 2026-12-12 — The Windows server shares the DLL C++ runtime, shipped app-local
+**Chosen:** Build llama.cpp on Windows with the DLL C++ runtime (`/MD`) and copy the runtime DLLs (`msvcp140*.dll`, `vcruntime140*.dll`, `concrt140.dll`) from the building Visual Studio's redistributable folder next to the server. This replaces the "runtime linked into every DLL" call of the entry above.
+**Alternatives:** Keep a static runtime per DLL; require the Visual C++ redistributable on the PC.
+**Why:** With a runtime copy in each DLL, the server died while loading any model (`FAST_FAIL_INVALID_ARG` in `llama.dll`, found by running it under cdb in CI): a C runtime object made by one DLL's copy was handed to another's, which rejects it. The DLL runtime is what upstream builds and tests; app-local deployment is supported by Microsoft and asks nothing of the user.
+**Trade-offs:** Four or five more files in the install folder, and they are not serviced by Windows Update; a newer system copy is not used while ours sits next to the server.
+**Revisit if:** The app moves to an installer that can install the redistributable, or Microsoft drops app-local deployment.
+
+---
+
+## 2026-12-13 — The vision encoder file depends on the processor
+**Chosen:** User decision: the manifest keeps the f16 vision encoder in `files` and lists a Q8_0 encoder whose `ffn_down` tensors are F32 as an `alternatives` entry for CPUs without F16C. The app checks the CPU at download time (`is_x86_feature_detected!("f16c")`; always present on Apple Silicon) and downloads the alternative in place of the f16 file. App versions without the field ignore it and keep downloading `files`.
+**Alternatives:** The Q8_0/F32 encoder for every PC; the f16 encoder everywhere; a plain Q8_0 encoder (its 27 `ffn_down` tensors stay F16, since their 4304 columns are not a multiple of 32).
+**Why:** Measured on 120 images and on a real PC. On an i7-2760QM (Sandy Bridge, no F16C) a short line took 95 s with f16, 39 s with plain Q8_0 and 16 s with the Q8_0/F32 file: without F16C every f16 value is converted in software. Where F16C exists the Q8_0/F32 file is slower (GitHub Windows runner, CPU: 8.83 vs 7.75 s/image; Apple Silicon Metal: 0.97 vs 0.71 s/image). Accuracy is unchanged (core CER 3.65–3.92%, gate 4.5%; 2 of 120 outputs differ on Metal).
+**Trade-offs:** A second encoder file to produce, upload and keep in step with the f16 one. The choice is made once, at download: a model copied from another machine is not swapped, and there is no automatic model update yet.
+**Revisit if:** Model updates become automatic (re-check the choice then), a quantization is found that is as fast as f16 with F16C, or llama.cpp gains a fast f16 path for CPUs without F16C.
+
+---
+
+## 2026-12-13 — The Windows installer ships without an Authenticode signature, for now
+**Chosen:** Release the NSIS installer unsigned. The updater artefacts are signed with the app's own updater key, as on the Mac, so updates are still verified.
+**Alternatives:** A standard or EV code-signing certificate (yearly cost, identity checks, a hardware token or cloud HSM for new certificates); Azure Artifact Signing (monthly fee, identity validation, availability depends on the country and on being an organisation).
+**Why:** No certificate exists yet and getting one is Jérémy's call (cost, identity). Signing does not change how the app works; it changes the first-run warning.
+**Trade-offs:** SmartScreen shows "Windows protected your PC" on the first run of each new version until it builds reputation; users must click "More info" then "Run anyway". Some company PCs block unsigned installers.
+**Revisit if:** Jérémy gets a certificate, or testers report that the warning stops them.
+
+---
+
+## 2026-12-13 — User decision: on Wayland, a slow capture shows a "Reading…" notification
+**Chosen:** Under Wayland, once reading passes 1 s, a system notification says the text is being read; the result's notification (or sound) follows as usual. Under X11 the pill shows beside the selection, as on macOS and Windows.
+**Alternatives:** The tray icon's blink alone (discreet, but easy to miss, and GNOME shows no tray icon without the AppIndicator extension); an undecorated pill the compositor places itself (usually mid-screen, far from the selection).
+**Why:** Wayland does not let an app place a window next to the cursor, so the pill cannot sit beside the selection there. A notification is the one visible sign every Wayland desktop shows where the user expects it.
+**Trade-offs:** A slow capture shows two notifications (reading, then the result).
+**Revisit if:** GNOME supports the layer-shell protocol, or the notification proves noisy in use.
+
+---
+
+## 2026-12-15 — Linux capture goes through the Screenshot portal first, and its file is deleted
+**Chosen:** Under Linux the app asks xdg-desktop-portal's Screenshot portal (interactive, modal) for the region, reads the file the portal returns and deletes it. Only a missing portal sends the capture to the tools (`gnome-screenshot`, `spectacle`, `maim`, the first installed): no portal on the bus, no session bus, or a `Response(Other)` answer. A cancelled response ends the capture; any other portal error is an error, never a fall-through to the tools.
+**Alternatives:** The tools first (they differ per desktop and X11-only ones do nothing under Wayland); our own overlay over a frozen screen image, as on Windows (Wayland gives apps no screen contents without the portal); keeping the portal's file.
+**Why:** The portal is the one route that works on GNOME and KDE under Wayland and X11 and asks the user's consent in the desktop's own UI. It saves the screenshot into the user's Pictures folder, so leaving it would keep a copy of whatever was on screen, which the app has no reason to keep; the file is removed even if reading it fails, and a failed removal is logged. `Response(Other)` falls back as a design choice: a backend may answer it when it cannot serve the request, and the tools are then the only route left.
+**Trade-offs:** Not exercised against a real portal yet (unit tests and source reading only); a desktop's own screenshot UI shows instead of our selection overlay; a crash between the portal's write and our delete leaves a file in Pictures.
+**Revisit if:** The VM test shows a desktop where `Response(Other)` hides a real failure, or portal backends stop writing files to Pictures.
+
+---
+
+## 2026-12-15 — The server's API key goes in a private file, on every OS
+**Chosen:** The app writes the random API key to a temporary file (mode 0600 on Unix, removed when the engine drops) and starts `llama-server` with `--api-key-file`. The flag is in upstream llama.cpp itself (`common/arg.cpp` at the pinned commit), not in our patch: one key per line, blank and `#` lines skipped.
+**Alternatives:** `--api-key` on the command line as before; an environment variable; a Linux-only change.
+**Why:** A command line is readable by every local user in `/proc/<pid>/cmdline` (and in `ps` on macOS); the file is readable by the owner only. Keeping one code path for all three systems avoids a Linux-only branch to test.
+**Trade-offs:** One more line in the llama.cpp patch to carry until upstream has the option; a file exists for as long as the engine runs.
+**Revisit if:** Upstream llama.cpp gains an equivalent option, or the server can read the key from stdin.
+
+---
+
+## 2026-12-15 — ubuntu-22.04 is the Linux build floor
+**Chosen:** Linux bundles are built and tested on `ubuntu-22.04` (glibc 2.35, webkit2gtk-4.1). They are expected to run on distributions with glibc 2.35+ and webkit2gtk-4.1, such as Ubuntu 22.04+; not tested on others.
+**Alternatives:** `ubuntu-24.04` (newer toolchain, but the bundles would need glibc 2.39); a container with an older distribution; Flatpak.
+**Why:** A binary needs a glibc at least as new as the one it was linked against, so the oldest supported system is where to build. 22.04 is the oldest Ubuntu with webkit2gtk-4.1, which Tauri 2 needs.
+**Trade-offs:** An older compiler in CI; Ubuntu 20.04 and its relatives are out.
+**Revisit if:** 22.04 reaches its end of support, or a dependency needs a newer glibc.
+
+---
+
+## 2026-12-15 — The Linux server finds its CPU backends through LD_LIBRARY_PATH and a `*.so*` resource glob
+**Chosen:** `tauri.linux.conf.json` bundles `binaries/*.so*` as resources, and the app starts the server with its working directory and `LD_LIBRARY_PATH` set to the resource folder (Linux only).
+**Alternatives:** `RPATH=$ORIGIN` alone (as in the AppImage); copying the libraries next to the sidecar in `/usr/bin`.
+**Why:** In the `.deb` the sidecar sits in `/usr/bin` and resources in `/usr/lib/Tibetan Screen OCR/`, so `$ORIGIN` cannot reach them. The glob is `*.so*` because the libraries carry versioned sonames (`libllama.so.0`).
+**Trade-offs:** The environment variable is inherited by anything the server starts (it starts nothing); the folder name has a space, which works but would break an unquoted shell use.
+**Revisit if:** The bundle layout changes, or the libraries are linked statically.
+
+---
+
+## 2026-12-15 — The X11 reading pill detects a dark theme only from two settings
+**Chosen:** The pill reads GTK's `gtk-application-prefer-dark-theme` and the theme's name, and is dark when either says so. In practice only a theme name ending in `-dark` (for example Yaru-dark) does it: every window is built with a light theme, so tao sets prefer-dark to false for the process, and GNOME never sets it. Nothing else is read, and the pill does not check that a compositor is running.
+**Alternatives:** The desktop's colour-scheme setting (an XDG portal or GSettings key); sampling the pixels behind the pill; no theming.
+**Why:** The two GTK settings are readable synchronously on the main thread without a new dependency. The cost is that plain Adwaita dark on GNOME (colour scheme set, theme name `Adwaita`) reads as light, so the pill shows light on a dark desktop there. Without a compositor an RGBA window has black corners; we did not add a check because the case is rare on desktops that run X11 sessions today.
+**Trade-offs:** A light pill on some dark desktops; black corners with no compositor.
+**Revisit if:** The VM test shows either defect, or testers report them.
+
+---
+
+## 2026-12-15 — Start at login relies on tauri-plugin-autostart's AppImage handling
+**Chosen:** No autostart code of our own. The plugin uses `$APPIMAGE` as the program path when set, else the executable's path, and writes a `.desktop` entry with that path quoted.
+**Alternatives:** Writing the `.desktop` file ourselves; a helper that chooses the path and passes it to the plugin (the plugin offers no override, so it would be dead code).
+**Why:** The plugin already does what the port needs, and its quoting handles spaces and shell characters.
+**Trade-offs:** The entry follows the path it was written with: it goes stale if the AppImage is moved, or if the user switches between the `.deb` and an AppImage (toggle the setting off and on). An empty `APPIMAGE` would give an empty command (not realistic).
+**Revisit if:** Testers hit a stale entry often, or the plugin changes its path handling.
+
+---
+
+## 2026-12-16 — Updates install automatically by default
+**Chosen:** User decision: "Install updates automatically" (`auto_install`) is on by default. It replaces the "off by default" of the 2026-12-11 entry; the behaviour itself is unchanged (install only once downloaded and verified, restart only when no capture is running and no window is open, then a notification). A settings file that already holds `auto_install` keeps its value; a new install, or a file written before the setting existed, gets the new default.
+**Alternatives:** Keep it off and rely on the update window that opens by itself when an update is ready.
+**Why:** A tray app is rarely looked at, so an update that waits for a click can wait for weeks, and most fixes so far (Intel Macs, macOS 13 pill, processor-specific model choice) only help once installed. The unattended restart never cuts a capture short.
+**Trade-offs:** A bad release reaches every default install without anyone choosing it, so the checks before a release matter more (see the next entry). Someone who walks back to the computer may find the app restarted.
+**Revisit if:** Users report surprise restarts, or a release has to be pulled after it auto-installed.
+
+---
+
+## 2026-12-16 — The CPU bench gate stays a manual run before releases
+**Chosen:** User decision: `bench-cpu.yml` stays a manual dispatch, not a required step of `release.yml`. It must be run, and pass, before tagging any release that changes the engine: the model or mmproj files, the llama.cpp version or build flags, the server arguments, or the image preprocessing. A release that changes only the UI, the tray or the packaging does not need it.
+**Alternatives:** Run the bench on Linux, Windows and Intel Mac as part of every release (about 20 more minutes per release, and the model download on each runner).
+**Why:** Most releases so far touched no part of the engine, and the macOS Metal bench already runs locally during engine work. With updates now installing by default, the rule for when the bench is due has to be written down rather than remembered.
+**Trade-offs:** Relies on whoever tags knowing whether the engine changed; a forgotten run ships an untested engine to every default install.
+**Revisit if:** An engine regression ships, or releases become frequent enough that the judgement call is error-prone.
+
+---
+
+## 2026-12-18 — The model repository is public
+**Chosen:** User decision, after BDRC's CTO (Elie Roux) agreed: `frerejeremy/tibetan-ocr-GGUF` on Hugging Face is public, with a model card (`base_model: BDRC/tibetan-ocr`, `base_model_relation: quantized`), the Apache-2.0 `LICENSE`, and a `NOTICE` that credits BDRC and PaddleOCR-VL, names the converted revision (`50506eb6d8`) and lists the changes (GGUF conversion, Q4_K_M text model, f16 and Q8_0/F32 vision encoders, no retraining). The card says the files need the sequential-position llama.cpp patch and gives the app's server and decoding settings. This is Phase 4's first task, done while Phase 3 waits for the Linux VM test.
+**Alternatives:** BDRC hosting the GGUF files itself; sharing the files privately with testers; moving the repository into an organisation to add members.
+**Why:** Elie wanted to test locally, and a private repository in a personal Hugging Face account cannot be shared with one person. Publishing makes the first-run download work for everyone, including the already released 0.3.x apps, whose manifest URL is unchanged. BDRC's own repository ships no LICENSE or NOTICE file, so ours carry the attribution Apache-2.0 asks of a modified redistribution.
+**Trade-offs:** The files can now be copied and cached anywhere; publishing cannot be undone. Downloads count against Jérémy's Hugging Face account. The 0.3.2 release notes still say the model is not published.
+**Revisit if:** BDRC wants to host the files itself (the manifest URL is in `tauri.conf.json`, and Hugging Face redirects a moved repository).
+
+---

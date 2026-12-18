@@ -87,12 +87,36 @@ case "$triple" in
   x86_64-apple-darwin)
     cmake_args+=(-DCMAKE_OSX_ARCHITECTURES=x86_64 -DGGML_METAL=OFF -DGGML_SSE42=ON -DGGML_AVX=ON
       -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON) ;;
+  # Windows PCs run on the CPU, and many still in use predate AVX2: one CPU backend is built per
+  # processor generation (from plain x86-64 to AVX-512) as a DLL, and the server loads the best one the
+  # PC can run. That needs shared libraries, so llama.dll, ggml*.dll, mtmd.dll and the server's own
+  # DLLs ship next to the exe. They share one C++ runtime, the DLL one: with a copy linked into each, a
+  # file opened by one DLL and read by another fails the runtime's checks and kills the server. The
+  # runtime's DLLs ship next to the server too (Microsoft's app-local deployment), so no Visual C++
+  # redistributable is needed. OpenMP is off (MSVC's needs one more DLL); ggml's thread pool replaces it.
+  x86_64-pc-windows-msvc)
+    cmake_args=("${cmake_args[@]/-DBUILD_SHARED_LIBS=OFF/-DBUILD_SHARED_LIBS=ON}")
+    cmake_args+=(-DGGML_METAL=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_OPENMP=OFF
+      -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL) ;;
+  # Linux PCs run on the CPU too, with the same per-generation CPU backends as Windows, as shared
+  # objects. They and the server's own libraries ship as bundle resources; the server finds the libraries
+  # through its RPATH ($ORIGIN, for a server run where they are) or the LD_LIBRARY_PATH the app sets, and
+  # the backends in its working directory (see EngineConfig::backend_dir). OpenMP is off so that no
+  # libgomp is needed; ggml's thread pool replaces it.
+  x86_64-unknown-linux-gnu)
+    cmake_args=("${cmake_args[@]/-DBUILD_SHARED_LIBS=OFF/-DBUILD_SHARED_LIBS=ON}")
+    cmake_args+=(-DGGML_METAL=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_OPENMP=OFF
+      -DCMAKE_BUILD_RPATH='$ORIGIN' -DCMAKE_SKIP_INSTALL_RPATH=ON) ;;
   *) cmake_args+=(-DGGML_METAL=OFF) ;;
 esac
 
 build="$src/build-$triple"
 cmake -S "$src" -B "$build" "${cmake_args[@]}"
-cmake --build "$build" --config Release --target llama-server -j
+# A bare -j starts a compile per file at once: with the 20-odd CPU variants of the Linux build that
+# exhausts a runner's memory, so Linux gets one job per core.
+jobs=""
+case "$triple" in *linux*) jobs="$(nproc)" ;; esac
+cmake --build "$build" --config Release --target llama-server -j $jobs
 
 exe=""
 case "$triple" in *windows*) exe=".exe" ;; esac
@@ -110,7 +134,60 @@ case "$triple" in
       exit 1
     fi
     ;;
+  x86_64-unknown-linux-gnu)
+    # Besides the system's own libraries, the server may need only the shared objects built with it.
+    stray="$(ldd "$built" | awk '/=>/ {print $3}' | grep -v -e '^/lib' -e '^/usr/lib' -e "^$(dirname "$built")/" || true)"
+    if [ -n "$stray" ]; then
+      echo "error: llama-server links against libraries outside the system and the build:" >&2
+      echo "$stray" >&2
+      exit 1
+    fi
+    ;;
 esac
 
 cp "$built" "$out_dir/llama-server-$triple$exe"
 echo "Built $out_dir/llama-server-$triple$exe"
+case "$triple" in
+  *windows*)
+    # tauri.windows.conf.json bundles these next to the sidecar, where Windows and ggml look for them.
+    bin="$(dirname "$built")"
+    cp "$bin"/*.dll "$out_dir/"
+    # The C++ runtime DLLs, from the redistributable folder of the Visual Studio that built the server.
+    vswhere="$(cygpath "${PROGRAMFILES:-C:\Program Files} (x86)")/Microsoft Visual Studio/Installer/vswhere.exe"
+    vs="$(cygpath "$("$vswhere" -latest -property installationPath | tr -d '\r')")"
+    crt="$(ls -d "$vs"/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | sort -V | tail -n 1)"
+    cp "$crt"/*.dll "$out_dir/"
+    echo "with $(cd "$bin" && echo *.dll) and, from $crt, $(cd "$crt" && echo *.dll)"
+    # Every runtime DLL the server needs must ship with it; DLL names are plain text in import tables.
+    needed="$(grep -a -i -o -h -E '(vcruntime|msvcp|concrt|vcomp)[0-9_a-z]*\.dll' "$built" "$bin"/*.dll | tr 'A-Z' 'a-z' | sort -u)"
+    for dll in $needed; do
+      if [ ! -f "$out_dir/$dll" ]; then
+        echo "error: llama-server needs $dll, which is not in $crt" >&2
+        exit 1
+      fi
+    done
+    ;;
+esac
+case "$triple" in
+  x86_64-unknown-linux-gnu)
+    # tauri.linux.conf.json bundles these as resources: the CPU backends (plain .so files the server loads
+    # from its working directory) and the libraries it links against, each under the name it asks for
+    # (its soname, e.g. libggml-base.so.1), not the versioned file that name points to.
+    bin="$(dirname "$built")"
+    rm -f "$out_dir"/*.so "$out_dir"/*.so.*
+    for lib in "$bin"/*.so.*; do
+      [ -e "$lib" ] || continue
+      soname="$(readelf -d "$lib" | sed -n 's/.*Library soname: \[\(.*\)\]/\1/p')"
+      cp -L "$lib" "$out_dir/${soname:-$(basename "$lib")}"
+    done
+    for lib in "$bin"/*.so; do
+      [ -L "$lib" ] || cp "$lib" "$out_dir/"
+    done
+    echo "with $(cd "$out_dir" && echo *.so*)"
+    # Every library the server needs must be found next to it now.
+    if ldd "$out_dir/llama-server-$triple" | grep 'not found'; then
+      echo "error: llama-server needs a library that is not in $out_dir" >&2
+      exit 1
+    fi
+    ;;
+esac
