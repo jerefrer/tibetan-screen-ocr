@@ -8,7 +8,7 @@ fails the release. Inside a section, use `###` headings, lists, `**bold**` and `
 
 A fix for windows cut short on macOS 26.
 
-> **Still not ready for new installs.** The OCR model is a one-time download, and the place it downloads from is not published yet. On a Mac that does not already have the model, the first-run download fails. This release is for people who already have the app.
+> **Update, December 18, 2026: new installs work.** The OCR model is now published. On first run the app downloads it once (about 1.1 GB), then reads captures offline. macOS only for now; Windows and Linux come with the next version.
 
 ### Fixed
 
@@ -18,7 +18,7 @@ A fix for windows cut short on macOS 26.
 
 The app now runs on Intel Macs too, and a slow capture shows that it is being read.
 
-> **Still not ready for new installs.** The OCR model is a one-time download, and the place it downloads from is not published yet. On a Mac that does not already have the model, the first-run download fails. This release is for people who already have the app.
+> **Update, December 18, 2026:** the OCR model is now published, so new installs work. Install the latest version rather than this one.
 
 ### What's new
 
@@ -33,7 +33,7 @@ The app now runs on Intel Macs too, and a slow capture shows that it is being re
 
 Updates now come with a window that shows what changed, and the app can install them on its own.
 
-> **Still not ready for new installs.** The OCR model is a one-time download, and the place it downloads from is not published yet. On a Mac that does not already have the model, the first-run download fails. This release is for people who already have the app.
+> **Update, December 18, 2026:** the OCR model is now published, so new installs work. Install the latest version rather than this one.
 
 ### What's new
 
