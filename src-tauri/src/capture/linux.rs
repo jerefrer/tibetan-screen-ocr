@@ -72,7 +72,10 @@ fn capture_with_portal() -> Result<PortalOutcome, String> {
     // The capture already runs on its own thread, so blocking here stalls nothing.
     let screenshot = match tauri::async_runtime::block_on(request) {
         Ok(screenshot) => screenshot,
-        Err(e) => return classify_error(&e),
+        Err(e) => {
+            let gnome = desktop_is_gnome(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref());
+            return classify_error(&e, gnome);
+        }
     };
     let path = file_path_from_uri(screenshot.uri().as_str())
         .ok_or_else(|| format!("screenshot portal: unexpected address {}", screenshot.uri()))?;
@@ -90,13 +93,27 @@ fn capture_with_portal() -> Result<PortalOutcome, String> {
     Ok(PortalOutcome::Image(bytes))
 }
 
+/// Whether `XDG_CURRENT_DESKTOP` (a colon-separated list, such as Ubuntu's `ubuntu:GNOME`) names GNOME.
+pub(crate) fn desktop_is_gnome(current_desktop: Option<&str>) -> bool {
+    current_desktop.is_some_and(|value| value.split(':').any(|name| name.eq_ignore_ascii_case("gnome")))
+}
+
 /// What a failed portal request means. The user's cancel is the only error that must never reach the
 /// tools; whatever says there is no usable portal (no session bus, no portal service, no backend that
 /// implements Screenshot, as on sway or i3) lets the tools try. Anything else is a real failure.
-pub(crate) fn classify_error(e: &ashpd::Error) -> Result<PortalOutcome, String> {
+///
+/// On GNOME (`gnome`), a request that ends without saying why is the user's cancel: GNOME's portal
+/// answers a closed screenshot UI, or a request made while the UI is already open, that way
+/// ("InteractiveScreenshot didn't return a file"), and its Screenshot backend is always there, so no tool
+/// could do better.
+pub(crate) fn classify_error(e: &ashpd::Error, gnome: bool) -> Result<PortalOutcome, String> {
     use ashpd::desktop::ResponseError;
     match e {
         ashpd::Error::Response(ResponseError::Cancelled) => Ok(PortalOutcome::Cancelled),
+        ashpd::Error::Response(ResponseError::Other) if gnome => {
+            crate::applog::log("capture: the GNOME portal ended without an image, taken as a cancel");
+            Ok(PortalOutcome::Cancelled)
+        }
         // The backend failed without saying why; the tools may still work.
         ashpd::Error::Response(ResponseError::Other) => Ok(PortalOutcome::Unavailable),
         ashpd::Error::Portal(ashpd::PortalError::NotFound(_)) => Ok(PortalOutcome::Unavailable),
@@ -244,7 +261,11 @@ mod tests {
     }
 
     fn outcome(e: ashpd::Error) -> &'static str {
-        match classify_error(&e) {
+        outcome_on(e, false)
+    }
+
+    fn outcome_on(e: ashpd::Error, gnome: bool) -> &'static str {
+        match classify_error(&e, gnome) {
             Ok(PortalOutcome::Cancelled) => "cancelled",
             Ok(PortalOutcome::Unavailable) => "unavailable",
             Ok(PortalOutcome::Image(_)) => "image",
@@ -282,6 +303,43 @@ mod tests {
             outcome(ashpd::Error::Portal(ashpd::PortalError::NotFound("x".into()))),
             "unavailable"
         );
+    }
+
+    #[test]
+    fn should_treat_an_unexplained_end_as_a_cancel_when_the_portal_is_gnome() {
+        // GNOME's portal answers a closed screenshot UI with "other", not "cancelled".
+        use ashpd::desktop::ResponseError;
+        assert_eq!(
+            outcome_on(ashpd::Error::Response(ResponseError::Other), true),
+            "cancelled"
+        );
+        assert_eq!(
+            outcome_on(ashpd::Error::Response(ResponseError::Cancelled), true),
+            "cancelled"
+        );
+    }
+
+    #[test]
+    fn should_still_report_a_missing_portal_when_the_desktop_is_gnome() {
+        use ashpd::zbus::fdo::Error as Fdo;
+        let missing = ashpd::Error::Zbus(ashpd::zbus::Error::FDO(Box::new(Fdo::ServiceUnknown("x".into()))));
+        assert_eq!(outcome_on(missing, true), "unavailable");
+    }
+
+    #[test]
+    fn should_recognise_gnome_when_reading_the_current_desktop() {
+        for (value, expected) in [
+            (Some("ubuntu:GNOME"), true),
+            (Some("GNOME"), true),
+            (Some("gnome"), true),
+            (Some("GNOME-Flashback:GNOME"), true),
+            (Some("KDE"), false),
+            (Some("sway"), false),
+            (Some(""), false),
+            (None, false),
+        ] {
+            assert_eq!(desktop_is_gnome(value), expected, "{value:?}");
+        }
     }
 
     #[test]
