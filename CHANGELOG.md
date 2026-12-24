@@ -4,7 +4,7 @@ Each version's section is its release notes: the release workflow copies it to t
 the app's update window (`scripts/release-notes.sh`). Write it before tagging; a tag without a section
 fails the release. Inside a section, use `###` headings, lists, `**bold**` and `` `code` ``.
 
-## [0.4.1] - 2026-12-24
+## [0.4.1] - 2026-12-25
 
 The app now runs on Windows, and on Linux in a first version.
 
