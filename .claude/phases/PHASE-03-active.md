@@ -6,8 +6,8 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 
 ## Tasks
 - [ ] Windows capture through our own selection overlay over a frozen image of the screens (the Snipping Tool route was dropped: see DECISIONS.md, 2026-12-12)
-- [ ] Linux capture via the xdg-desktop-portal Screenshot portal, X11 fallbacks (gnome-screenshot, spectacle, maim); built, CI green; awaiting Jérémy's VM test
-- [ ] Wayland shortcut via the GlobalShortcuts portal, or first-run instructions to bind `--capture`; built, CI green; awaiting Jérémy's VM test
+- [x] Linux capture via the xdg-desktop-portal Screenshot portal, X11 fallbacks (gnome-screenshot, spectacle, maim); tested on a real PC (2026-12-19), cancel fixed in 0.4.1
+- [x] Wayland shortcut via the GlobalShortcuts portal, or first-run instructions to bind `--capture`; tested on a real PC under GNOME Wayland (2026-12-19)
 - [ ] CI: extend the Phase 2 release workflow with patched `llama-server` per remaining triple (CPU), Tauri bundles (Intel .dmg, NSIS, AppImage, .deb); the release workflow's Linux job has not run yet (no tag), the Linux test build is green
 - [x] CI: bench gate on CPU (macOS Intel, Windows, Linux)
 - [ ] Portable server builds for the remaining triples: `GGML_NATIVE=OFF` with an explicit CPU baseline per triple; real cross-compilation for `x86_64-apple-darwin`
@@ -15,7 +15,7 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - [x] Intel Macs: one universal app (`universal-apple-darwin`, both slices of the app and of `llama-server`), CPU-only engine with an AVX2 baseline (Macs from 2013), signed and notarised with the Phase 2 secrets; `latest.json` serves `darwin-x86_64` too
 - [x] Measure capture speed on an Intel Mac (GitHub runner: 9.7 s), then decide how a slow capture shows progress: a pill beside the selection after 1 s (macOS done)
 - [x] The reading pill on Windows (Jérémy confirmed on Windows 11 in the UTM VM, 2026-12-13)
-- [ ] The reading pill on Linux: built (X11 pill, Wayland notification), CI green; awaiting Jérémy's VM test
+- [ ] The reading pill on Linux: built (X11 pill, Wayland notification); the Wayland notification tested on a real PC (2026-12-19), the X11 pill not yet
 - [ ] Try the universal app on Jérémy's 2019 Intel MacBook (needs his USB-C to HDMI adapter: the built-in screen is broken)
 - [ ] Decide the minimum macOS: 12 today (no recorded reason); 11 would add the 2013–2014 iMacs and MacBooks if the UI runs in their WebKit
 - [x] Every `llama-server` slice targets the app's minimum macOS (0.3.0's declared macOS 26: it would not start on macOS 12–15)
@@ -49,3 +49,5 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - 2026-12-18 — Phase 4's first task done early, on user decision: the model repository on Hugging Face is public (see DECISIONS.md). New installs of any version can now download the model.
 - 2026-12-18 — VM smoke test of the 0.3.2-era Linux `.deb` (Ubuntu 24.04, GNOME Wayland, emulated x86_64): the app starts and stays up, no GlobalShortcuts portal on GNOME 46 (fallback command shown); the engine finds its libraries in the resource folder and loads the model, too slow under emulation to finish a capture. Found: `tibetan-screen-ocr ocr` from the `.deb` cannot start the engine (no `LD_LIBRARY_PATH` to the resources outside the app); parked for 0.4.1, noted in the README.
 - 2026-12-18 — User decision: release 0.4.0 for macOS, Windows and Linux (Linux as a first version, Élie Roux as a tester), after the Metal bench; publication of the draft stays his call.
+- 2026-12-19 — First Linux test on real hardware: Jérémy's ThinkPad (Sandy Bridge, no F16C), Ubuntu 24.04 live USB, GNOME Wayland, the 0.4.0 `.deb`. Passed: install, model download picking the no-F16C encoder by itself, captures in 15 s (first and second), the bound shortcut, the "Reading the text…" notification, relaunch opening Settings, nothing cut off in the windows. Failed: every cancel showed "No screenshot tool was found" (GNOME's portal answers a closed screenshot UI with "other"; journal: "InteractiveScreenshot didn't return a file"). Not seen: the tray icon (the screenshot stayed on the stick), Xorg, the AppImage.
+- 2026-12-24 — User decision: 0.4.0 is not published; 0.4.1 carries its notes plus the GNOME cancel fix (PR #11), and is the version released to Élie and everyone. The `.deb`'s `ocr` CLI and the `.deb` update password prompt stay for a later version.
