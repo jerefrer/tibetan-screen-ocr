@@ -4661,7 +4661,7 @@ dependencies = [
 
 [[package]]
 name = "tibetan-screen-ocr"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "ashpd",
  "block2",

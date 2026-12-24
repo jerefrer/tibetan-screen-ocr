@@ -4,7 +4,7 @@ Each version's section is its release notes: the release workflow copies it to t
 the app's update window (`scripts/release-notes.sh`). Write it before tagging; a tag without a section
 fails the release. Inside a section, use `###` headings, lists, `**bold**` and `` `code` ``.
 
-## [0.4.0] - 2026-12-18
+## [0.4.1] - 2026-12-24
 
 The app now runs on Windows, and on Linux in a first version.
 
@@ -20,6 +20,11 @@ The app now runs on Windows, and on Linux in a first version.
 
 - The "Reading the text…" pill had a square shadow on older macOS versions; it is round now.
 - The text engine's access key is no longer passed on its command line, where other programs on the computer could read it.
+- On Linux with GNOME (Ubuntu's desktop), cancelling a capture, with Esc or the close button of the screenshot tool, no longer shows a "No screenshot tool was found" error.
+
+## [0.4.0] - 2026-12-18
+
+Built but never released: its changes went out in 0.4.1.
 
 ## [0.3.2] - 2026-12-12
 
