@@ -4,14 +4,14 @@ Each version's section is its release notes: the release workflow copies it to t
 the app's update window (`scripts/release-notes.sh`). Write it before tagging; a tag without a section
 fails the release. Inside a section, use `###` headings, lists, `**bold**` and `` `code` ``.
 
-## [0.4.0] - 2026-12-18
+## [0.4.1] - 2026-12-25
 
 The app now runs on Windows, and on Linux in a first version.
 
 ### What's new
 
 - **Windows.** An installer for 64-bit Windows 10 and 11. It is not signed with a Windows certificate yet, so SmartScreen warns the first time you run it: click "More info", then "Run anyway". Press Ctrl+Alt+Shift+T, drag over Tibetan text, and the text is on the clipboard, as on the Mac. The text is read by the processor: about 5 seconds a capture on a recent PC, more on an older one.
-- **Linux, a first version.** A `.deb` and an AppImage for 64-bit PCs with Ubuntu 22.04 or later (or a distribution as recent). It has been tested less than the Mac and Windows versions, so please report what does not work. Under Wayland, the region is selected with the desktop's own screenshot tool, and where the desktop cannot give the app a shortcut (GNOME), the app shows the command to bind to a key in the keyboard settings. The AppImage updates itself; for the `.deb`, download the new one.
+- **Linux, a first version.** A `.deb` and an AppImage for 64-bit PCs with Ubuntu 22.04 or later (or a distribution as recent). It has been tested less than the Mac and Windows versions, so please report what does not work. Under Wayland, the region is selected with the desktop's own screenshot tool, and where the desktop cannot give the app a shortcut (GNOME), the app shows the command to bind to a key in the keyboard settings. Both update themselves; the `.deb` asks for your password to install an update.
 - **Older PCs.** On processors from before 2012, which lack an instruction the vision encoder relies on, the first-run download picks a version of the encoder that runs about 6 times faster there.
 - **Automatic installs are on by default.** New installs, and Macs where no setting was ever changed, install updates on their own, restarting only while no capture is running and no window is open. Where settings were already saved, they keep their choice: tick "Install updates automatically" in the settings to turn it on.
 - **On Windows and Linux, launching the app again opens Settings**, a way in when the taskbar or the desktop hides the icon.
@@ -20,6 +20,11 @@ The app now runs on Windows, and on Linux in a first version.
 
 - The "Reading the text…" pill had a square shadow on older macOS versions; it is round now.
 - The text engine's access key is no longer passed on its command line, where other programs on the computer could read it.
+- On Linux with GNOME (Ubuntu's desktop), cancelling a capture, with Esc or the close button of the screenshot tool, no longer shows a "No screenshot tool was found" error.
+
+## [0.4.0] - 2026-12-18
+
+Built but never released: its changes went out in 0.4.1.
 
 ## [0.3.2] - 2026-12-12
 
