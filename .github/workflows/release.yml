@@ -43,14 +43,10 @@ jobs:
           }
           # A re-run finds the draft the first run made.
           id="$(find_draft)"
+          # The id comes from the creation itself: the list can take a moment to show a new draft.
           if [ -z "$id" ]; then
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-              --title "Tibetan Screen OCR $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
-            id="$(find_draft)"
-          fi
-          if [ -z "$id" ]; then
-            echo "::error::no draft release found for $GITHUB_REF_NAME"
-            exit 1
+            id="$(gh api "repos/$GITHUB_REPOSITORY/releases" -F draft=true -f tag_name="$GITHUB_REF_NAME" \
+              -f name="Tibetan Screen OCR $GITHUB_REF_NAME" -F body=@"$RUNNER_TEMP/notes.md" --jq .id)"
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
