@@ -4,6 +4,25 @@ Each version's section is its release notes: the release workflow copies it to t
 the app's update window (`scripts/release-notes.sh`). Write it before tagging; a tag without a section
 fails the release. Inside a section, use `###` headings, lists, `**bold**` and `` `code` ``.
 
+## [0.5.1] - 2026-12-26
+
+### What's new
+
+- **Delete the model from Settings.** Settings > OCR model > "Delete…" frees about 1 GB. Moving the app to the trash does not remove the model, so do this first if you uninstall it.
+- **The welcome guide shows that updates install automatically**, and lets you turn that off.
+
+### Improved
+
+- **The Settings window is taller, and you can change its height.** It keeps the height you give it.
+- Settings > Capture fits on one screen: the preview shows the page and what you will paste side by side.
+- On the Mac, "Show the app in" shows its three choices at once: Dock, Menu bar, Both.
+- "Reading the text…" follows the cursor: move the mouse to see what is under it. Under Wayland (Linux) it is still a notification.
+- "Download again" is gone from Settings > OCR model: delete the model, then download it.
+
+### Fixed
+
+- A selection that cut through a letter could still give rows of signs or invented lines. The app now notices an answer that cannot match the image and reads again without the cut letter.
+
 ## [0.5.0] - 2026-12-25
 
 Tibetan Screen OCR is now an app of the Buddhist Digital Resource Center, with a new look and a guide for the first steps.
