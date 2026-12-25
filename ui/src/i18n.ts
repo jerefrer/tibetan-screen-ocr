@@ -67,13 +67,6 @@ export async function fitWindowToPage(width: number, height: number): Promise<vo
   await resizeWindow(width, height + covered);
 }
 
-/// Grow this window by what the title bar covers, so the page gets the height `windows.rs` gave the
-/// window. Call once, before `revealWindow`, in a window that is never resized otherwise.
-export async function clearTitleBar(): Promise<void> {
-  const { content, covered } = await contentAndCovered();
-  if (covered > 0) await resizeWindow(window.innerWidth, content + covered);
-}
-
 let strings: Record<string, string> = {};
 
 /// Fetch the strings once, then translate every `data-i18n` element. Call before anything else.
@@ -97,13 +90,14 @@ export function formatBytes(n: number): string {
   return `${Math.round(n / 1e6)} MB`;
 }
 
-/// The OS this window runs on. `style.css` skins every window by the `os-…` class it puts on the root.
-export const os: "mac" | "windows" | "linux" = navigator.userAgent.includes("Windows")
+const userAgent = globalThis.navigator?.userAgent ?? "";
+/// The OS this window runs on; `style.css` reads it from the `os-…` class on the root.
+export const os: "mac" | "windows" | "linux" = userAgent.includes("Windows")
   ? "windows"
-  : navigator.userAgent.includes("Mac")
+  : userAgent.includes("Mac")
     ? "mac"
     : "linux";
-document.documentElement.classList.add(`os-${os}`);
+globalThis.document?.documentElement.classList.add(`os-${os}`);
 
 /// Whether this window runs on Linux, where the desktop may own the capture shortcut.
 export const isLinux = os === "linux";
@@ -111,31 +105,19 @@ export const isLinux = os === "linux";
 /// Whether this window runs on macOS, whose shortcuts are shown with symbols.
 export const isMac = os === "mac";
 
-/// Show the accelerator ("CommandOrControl+Alt+T") as this OS shows shortcuts: "⌘⌥T" on macOS, "Ctrl+Alt+T"
-/// elsewhere, where Command is the Windows key.
-export function prettyShortcut(accel: string): string {
-  const mac: Record<string, string> = {
-    CommandOrControl: "⌘",
-    Command: "⌘",
-    Cmd: "⌘",
-    Super: "⌘",
-    Control: "⌃",
-    Ctrl: "⌃",
-    Alt: "⌥",
-    Option: "⌥",
-    Shift: "⇧",
-  };
-  const pc: Record<string, string> = {
-    CommandOrControl: "Ctrl",
-    Control: "Ctrl",
-    Command: "Win",
-    Cmd: "Win",
-    Super: "Win",
-    Option: "Alt",
-  };
-  const names = isMac ? mac : pc;
+/// The keys of an accelerator ("CommandOrControl+Alt+T") as this OS writes them, modifiers in its usual
+/// order: ⌥ ⌘ T on macOS; Ctrl, Alt, T elsewhere, where Command is the Windows key.
+export function shortcutKeys(accel: string, mac = isMac): string[] {
+  const names: Record<string, string> = mac
+    ? { CommandOrControl: "⌘", Command: "⌘", Cmd: "⌘", Super: "⌘", Control: "⌃", Ctrl: "⌃", Alt: "⌥", Option: "⌥", Shift: "⇧" }
+    : { CommandOrControl: "Ctrl", Control: "Ctrl", Command: "Win", Cmd: "Win", Super: "Win", Option: "Alt" };
+  const order = mac ? ["⌃", "⌥", "⇧", "⌘"] : ["Ctrl", "Win", "Alt", "Shift"];
+  const rank = (key: string): number => (order.includes(key) ? order.indexOf(key) : order.length);
   return accel
     .split("+")
     .map((p) => names[p] ?? p)
-    .join(isMac ? "" : "+");
+    .sort((a, b) => rank(a) - rank(b));
 }
+
+/// The accelerator on one line: "⌥⌘T" on macOS, "Ctrl+Alt+T" elsewhere.
+export const prettyShortcut = (accel: string): string => shortcutKeys(accel).join(isMac ? "" : "+");

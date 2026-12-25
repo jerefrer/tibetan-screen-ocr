@@ -6,6 +6,7 @@
   "scripts": {
     "build:ui": "node ui/build.mjs",
     "typecheck": "tsc --noEmit",
+    "test:ui": "node ui/test.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {

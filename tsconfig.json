@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "lib": ["ES2022", "DOM"]
   },
-  "include": ["ui/src/**/*.ts"]
+  "include": ["ui/src/**/*.ts", "ui/test/**/*.ts"]
 }

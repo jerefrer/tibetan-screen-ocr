@@ -23,10 +23,11 @@ use crate::commands;
 use crate::download::Downloads;
 use crate::feedback::{self, feedback_actions};
 use crate::flow::{CaptureOutcome, Effects, run_capture};
+use crate::guide::{self, GuideCapture};
 use crate::locale::{t, t_with};
 use crate::pill;
 use crate::settings::{self, Settings};
-use crate::tray::{self, TrayItems, id};
+use crate::tray;
 use crate::updates::{self, Updates};
 use crate::windows::{self, Window};
 
@@ -67,34 +68,8 @@ pub fn idle_timeout(minutes: Option<u32>) -> Option<Duration> {
     minutes.map(|m| Duration::from_secs(u64::from(m) * 60))
 }
 
-/// Apply a tray choice. The two formats are mutually exclusive; "keep line breaks" is the opposite of
-/// `join_lines`; ticking "install updates automatically" turns the automatic checks on as well, since
-/// they are what finds the updates. Returns whether anything changed.
-fn apply_choice(s: &mut Settings, menu_id: &str) -> bool {
-    let before = s.clone();
-    match menu_id {
-        id::FORMAT_UNICODE => s.wylie = false,
-        id::FORMAT_WYLIE => s.wylie = true,
-        id::KEEP_LINES => s.join_lines = !s.join_lines,
-        id::AUTO_INSTALL => {
-            let on = !s.installs_updates_automatically();
-            s.auto_install = on;
-            if on {
-                s.check_updates = true;
-            }
-        }
-        _ => {}
-    }
-    *s != before
-}
-
-/// A check item of the menu was clicked: update, persist and re-mirror the menu.
-pub fn apply_menu_choice(app: &AppHandle, menu_id: &str) {
-    change_settings(app, "the menu", |s| apply_choice(s, menu_id));
-}
-
-/// Change the settings from outside the settings window (the menu, the update window): persist, put the
-/// menu back in line, and tell the open windows. `change` returns whether it changed anything.
+/// Change the settings from outside the settings window (the guide, the update window): persist, and
+/// tell the open windows. `change` returns whether it changed anything.
 pub fn change_settings(app: &AppHandle, from: &str, change: impl FnOnce(&mut Settings) -> bool) {
     let state = app.state::<AppState>();
     let snapshot = {
@@ -112,10 +87,6 @@ pub fn change_settings(app: &AppHandle, from: &str, change: impl FnOnce(&mut Set
         }
         s.clone()
     };
-    // Clicking a check item flips it on its own; put it back in line with the settings.
-    if let Some(items) = app.try_state::<TrayItems>() {
-        items.sync(&snapshot);
-    }
     // Open windows must follow.
     let _ = app.emit("settings-changed", &snapshot);
 }
@@ -165,7 +136,6 @@ pub fn handle_args(app: &AppHandle, args: &[String]) {
         let which = match label.as_str() {
             "first-run" => Some(Window::FirstRun),
             "settings" => Some(Window::Settings),
-            "about" => Some(Window::About),
             "update" => Some(Window::Update),
             _ => None,
         };
@@ -173,6 +143,18 @@ pub fn handle_args(app: &AppHandle, args: &[String]) {
             windows::open(app, which);
         }
     }
+}
+
+/// Have macOS ask for the Screen Recording permission, and list the app in System Settings. Returns whether
+/// its question shows: macOS asks once, then stays silent.
+pub fn ask_for_screen_recording(app: &AppHandle) -> bool {
+    request_screen_recording();
+    let mut first = false;
+    change_settings(app, "the Screen Recording question", |s| {
+        first = !std::mem::replace(&mut s.screen_recording_asked, true);
+        first
+    });
+    first
 }
 
 /// Start a capture on a worker thread. One at a time: a request made while another runs is ignored.
@@ -195,13 +177,18 @@ pub fn start_capture(app: &AppHandle) {
 fn capture_flow(app: &AppHandle) {
     if !model_present() {
         applog::log("capture: no model installed, opening the first-run window");
+        guide::report(app, GuideCapture::NoModel);
         windows::open(app, Window::FirstRun);
         return;
     }
     if !has_screen_recording() {
         applog::log("capture: Screen Recording is not allowed");
-        request_screen_recording();
-        notify(app, t("notify.grant_screen_recording"));
+        ask_for_screen_recording(app);
+        if guide::is_open(app) {
+            guide::report(app, GuideCapture::NoPermission);
+        } else {
+            notify(app, t("notify.grant_screen_recording"));
+        }
         return;
     }
     let opts = {
@@ -213,6 +200,7 @@ fn capture_flow(app: &AppHandle) {
         }
     };
     let supervisor = app.state::<Supervisor>();
+    let in_guide = guide::shows_captures(app);
     let started = Instant::now();
     let mut selected = None;
     let mut reading = None;
@@ -221,6 +209,7 @@ fn capture_flow(app: &AppHandle) {
         selected = Some(Instant::now());
         if matches!(region, Ok(Some(_))) {
             reading = Some(pill::while_reading(app));
+            guide::report(app, GuideCapture::Reading);
         }
         region
     };
@@ -232,7 +221,12 @@ fn capture_flow(app: &AppHandle) {
             )
         })
     };
-    let mut write_clipboard = |text: &str| app.clipboard().write_text(text).map_err(|e| e.to_string());
+    let mut copied = None;
+    let mut write_clipboard = |text: &str| {
+        app.clipboard().write_text(text).map_err(|e| e.to_string())?;
+        copied = Some(text.to_owned());
+        Ok(())
+    };
     let outcome = run_capture(
         Effects {
             capture: &mut capture,
@@ -249,11 +243,15 @@ fn capture_flow(app: &AppHandle) {
         selected - started,
         selected.elapsed(),
     ));
+    guide::report(app, GuideCapture::finished(&outcome, copied));
+    if in_guide {
+        guide::focus(app);
+    }
     let actions = feedback_actions(&outcome, &app.state::<AppState>().settings());
     if let Some(sound) = &actions.sound {
         feedback::play(sound);
     }
-    if actions.notify {
+    if actions.notify && !in_guide {
         match outcome {
             CaptureOutcome::Cancelled => {}
             CaptureOutcome::NoText => notify(app, t("notify.no_text")),
@@ -321,9 +319,13 @@ pub fn run(args: Vec<String>) -> ExitCode {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // Closing the settings window while the recorder has focus may lose its blur: put the shortcut back.
+        // Closing a window while it records a shortcut may lose the end of it: put the shortcut back.
         .on_window_event(|window, event| {
-            if window.label() == "settings"
+            if window.label() == Window::FirstRun.label() && matches!(event, tauri::WindowEvent::CloseRequested { .. })
+            {
+                guide::closed(window.app_handle());
+            }
+            if (window.label() == Window::Settings.label() || window.label() == Window::FirstRun.label())
                 && matches!(
                     event,
                     tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
@@ -345,10 +347,24 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::pause_download,
             commands::screen_recording_status,
             commands::open_screen_recording_settings,
+            commands::capture_now,
+            commands::open_guide,
+            commands::open_settings,
+            commands::set_guide_step,
+            commands::restart_app,
+            commands::settle_direct_access,
+            commands::keep_guide_in_front,
+            #[cfg(target_os = "macos")]
+            commands::notification_access,
+            #[cfg(target_os = "macos")]
+            commands::allow_notifications,
             commands::locale,
             commands::app_version,
             commands::licences,
             commands::open_repository,
+            commands::open_bdrc,
+            commands::open_model_folder,
+            commands::open_log_folder,
             commands::list_sounds,
             commands::importable_sound_formats,
             commands::preview_sound,
@@ -360,17 +376,21 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::set_auto_install,
         ])
         .setup(move |app| {
-            // No Dock icon: the app lives in the menu bar.
-            #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let handle = app.handle().clone();
             applog::log(&format!("app: started, version {}", handle.package_info().version));
             feedback::set_app_sounds_dir(app.path().resource_dir()?.join("sounds"));
             feedback::set_custom_sounds_dir(app.path().app_data_dir()?.join("sounds"));
             let path = app.path().app_config_dir()?.join("settings.json");
-            let loaded = settings::load(&path);
+            let model_present = model_present();
+            let loaded = settings::load_at_launch(&path, model_present);
+            let guide_unfinished = loaded.guide_step.is_some();
             app.manage(new_supervisor(&handle, idle_timeout(loaded.idle_minutes)));
             tray::build(&handle, &loaded)?;
+            #[cfg(target_os = "macos")]
+            {
+                app.set_menu(crate::presence::menu(&handle)?)?;
+                crate::presence::apply(&handle, loaded.app_icon);
+            }
             let shortcut = loaded.shortcut.clone();
             // Managed before the shortcut is live, so a key press never finds the state missing.
             app.manage(Arc::new(Downloads::default()));
@@ -390,7 +410,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
                 applog::log(&format!("shortcut: cannot register {shortcut}: {e}"));
                 notify(&handle, t_with("notify.shortcut_failed", &[("shortcut", &shortcut)]));
             }
-            if !model_present() {
+            if !model_present || guide_unfinished {
                 windows::open(&handle, Window::FirstRun);
             }
             handle_args(&handle, &first_args);
@@ -410,8 +430,13 @@ pub fn run(args: Vec<String>) -> ExitCode {
         }
     };
     app.run(|app, event| match event {
-        // The app lives in the tray: closing the last window must not end it.
+        // The app lives in the tray or the Dock: closing the last window must not end it.
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => crate::presence::reopen(app),
         // Whatever ends the app, no llama-server may outlive it.
         RunEvent::Exit => {
             applog::log("app: quitting");
@@ -440,38 +465,6 @@ mod tests {
         .join();
         assert!(result.is_err());
         assert!(CaptureGuard::try_acquire(&flag).is_some());
-    }
-
-    #[test]
-    fn should_switch_to_wylie_and_back_when_format_items_clicked() {
-        let mut s = Settings::default();
-        assert!(apply_choice(&mut s, id::FORMAT_WYLIE));
-        assert!(s.wylie);
-        assert!(!apply_choice(&mut s, id::FORMAT_WYLIE));
-        assert!(apply_choice(&mut s, id::FORMAT_UNICODE));
-        assert!(!s.wylie);
-    }
-
-    #[test]
-    fn should_toggle_join_lines_when_keep_lines_clicked() {
-        let mut s = Settings::default();
-        assert!(apply_choice(&mut s, id::KEEP_LINES));
-        assert!(s.join_lines);
-        assert!(apply_choice(&mut s, id::KEEP_LINES));
-        assert!(!s.join_lines);
-    }
-
-    #[test]
-    fn should_turn_automatic_checks_on_too_when_auto_install_is_ticked() {
-        let mut s = Settings {
-            check_updates: false,
-            ..Settings::default()
-        };
-        assert!(apply_choice(&mut s, id::AUTO_INSTALL));
-        assert!(s.auto_install && s.check_updates);
-        assert!(apply_choice(&mut s, id::AUTO_INSTALL));
-        assert!(!s.auto_install);
-        assert!(s.check_updates, "unticking leaves the checks alone");
     }
 
     fn argv(args: &[&str]) -> Vec<String> {

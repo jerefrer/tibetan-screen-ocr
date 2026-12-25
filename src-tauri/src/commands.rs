@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use ocr_core::cli::log_path;
 use ocr_core::engine::ModelFiles;
 use ocr_core::models::{active_model, models_root, resolve_model_dir};
 use ocr_core::supervisor::Supervisor;
@@ -10,16 +11,18 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
-use crate::app::{AppState, idle_timeout};
+use crate::app::{AppState, ask_for_screen_recording, idle_timeout};
 use crate::applog;
-use crate::capture::{has_screen_recording, request_screen_recording};
+use crate::capture::has_screen_recording;
 use crate::custom_sounds::{self, ImportError};
 use crate::download::{Downloads, Progress, State as DownloadState, manifest_url};
 use crate::feedback::{self, Sound};
+use crate::guide;
 use crate::locale::{t, t_with};
-use crate::settings::{self, IDLE_CHOICES, Settings};
-use crate::tray::TrayItems;
+use crate::settings::{self, GuideStep, IDLE_CHOICES, Settings};
+use crate::tray;
 use crate::updates;
+use crate::windows::{self, Window};
 
 /// Refuse values the settings window never offers.
 fn validate(s: &Settings) -> Result<(), String> {
@@ -61,9 +64,12 @@ pub fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings)
     result
 }
 
-fn apply_settings(app: &AppHandle, state: &State<AppState>, settings: Settings) -> Result<(), String> {
+fn apply_settings(app: &AppHandle, state: &State<AppState>, mut settings: Settings) -> Result<(), String> {
     validate(&settings)?;
     let old = state.settings().clone();
+    // The app keeps these two itself: a settings window opened earlier holds old ones.
+    settings.guide_step = old.guide_step;
+    settings.screen_recording_asked = old.screen_recording_asked;
 
     // Only the in-app recorder changes the keys; under Wayland the desktop owns them.
     let shortcut_changed = shortcut_support() == "app" && !same_shortcut(&settings.shortcut, &old.shortcut);
@@ -102,8 +108,16 @@ fn apply_settings(app: &AppHandle, state: &State<AppState>, settings: Settings) 
     }
     app.state::<Supervisor>()
         .set_idle_timeout(idle_timeout(settings.idle_minutes));
-    if let Some(items) = app.try_state::<TrayItems>() {
-        items.sync(&settings);
+    if shortcut_changed {
+        tray::show_shortcut(app, &settings.shortcut);
+    }
+    if settings.theme != old.theme {
+        windows::apply_theme(app, settings.theme);
+    }
+    #[cfg(target_os = "macos")]
+    if settings.app_icon != old.app_icon {
+        crate::presence::apply(app, settings.app_icon);
+        windows::keep_in_front(app, Window::Settings);
     }
     *state.settings() = settings;
     Ok(())
@@ -175,10 +189,13 @@ pub struct ModelStatus {
     pub version: Option<String>,
     pub bytes: u64,
     pub path: String,
+    pub downloading: bool,
+    /// Whether a stopped download left files to continue from.
+    pub partial: bool,
 }
 
 #[tauri::command]
-pub fn model_status() -> ModelStatus {
+pub fn model_status(downloads: State<Arc<Downloads>>) -> ModelStatus {
     let root = models_root();
     let dir = resolve_model_dir(&root);
     let bytes = ModelFiles::from_dir(&dir)
@@ -194,7 +211,18 @@ pub fn model_status() -> ModelStatus {
         version: active_model(&root).map(|(v, _)| v),
         bytes,
         path: dir.display().to_string(),
+        downloading: downloads.is_running(),
+        partial: has_partial_download(&root),
     }
+}
+
+/// Whether a `.staging-<version>` folder holds the start of a file (see `ocr_core::models`).
+fn has_partial_download(root: &std::path::Path) -> bool {
+    let entries = |dir: &std::path::Path| std::fs::read_dir(dir).into_iter().flatten().flatten();
+    entries(root)
+        .filter(|e| e.file_name().to_string_lossy().starts_with(".staging-"))
+        .flat_map(|e| entries(&e.path()).collect::<Vec<_>>())
+        .any(|f| f.metadata().is_ok_and(|m| m.len() > 0))
 }
 
 /// The URL in `tauri.conf.json` (`plugins.distribution.modelManifestUrl`), when set.
@@ -260,17 +288,18 @@ pub fn pause_download(downloads: State<Arc<Downloads>>) {
     downloads.pause();
 }
 
-#[tauri::command]
+/// Asked every second or so by the guide. Off the main thread: it may start a process to know.
+#[tauri::command(async)]
 pub fn screen_recording_status() -> bool {
     has_screen_recording()
 }
 
-/// Register the app in the Screen Recording list, then open that pane of System Settings. Windows has no
-/// such permission: nothing to open.
-#[tauri::command]
-pub fn open_screen_recording_settings() -> Result<(), String> {
-    if !has_screen_recording() {
-        request_screen_recording();
+/// Lead to the Screen Recording switch. The first time, macOS's own question does, with its button to System
+/// Settings; opening the pane as well would put two windows in the way. Windows has no such permission.
+#[tauri::command(async)]
+pub fn open_screen_recording_settings(app: AppHandle) -> Result<(), String> {
+    if !has_screen_recording() && ask_for_screen_recording(&app) {
+        return Ok(());
     }
     if cfg!(target_os = "macos") {
         crate::open::open("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
@@ -288,14 +317,85 @@ pub fn app_version(app: AppHandle) -> String {
 pub struct Licences {
     pub llama: &'static str,
     pub model: &'static str,
+    pub fonts: &'static str,
 }
 
-/// The licence texts shown in the about window.
+/// The guide's "Capture" button, for desktops where the shortcut is not set up yet.
+#[tauri::command]
+pub fn capture_now(app: AppHandle) {
+    crate::app::start_capture(&app);
+}
+
+/// The guide's "Open Settings".
+#[tauri::command]
+pub fn open_settings(app: AppHandle) {
+    windows::open(&app, Window::Settings);
+}
+
+/// Settings' "Show again" beside the welcome guide.
+#[tauri::command]
+pub fn open_guide(app: AppHandle) {
+    windows::open(&app, Window::FirstRun);
+}
+
+/// Keep the guide's step for the next launch; `null` when it is over.
+#[tauri::command]
+pub fn set_guide_step(app: AppHandle, step: Option<GuideStep>) {
+    guide::set_step(&app, step);
+}
+
+/// Have macOS ask its last question about the screen before the guide's first capture (see `capture::macos`).
+#[tauri::command(async)]
+pub fn settle_direct_access() -> bool {
+    crate::capture::settle_direct_access()
+}
+
+/// Keep the guide over the other windows while its text is to be captured: answering macOS's question would
+/// otherwise leave it behind them.
+#[tauri::command]
+pub fn keep_guide_in_front(app: AppHandle, on: bool) {
+    if let Some(window) = app.get_webview_window(Window::FirstRun.label()) {
+        let _ = window.set_always_on_top(on);
+    }
+}
+
+/// Whether macOS lets the app show notifications: `unasked`, `allowed` or `denied`.
+#[cfg(target_os = "macos")]
+#[tauri::command(async)]
+pub fn notification_access() -> crate::notification_access::NotificationAccess {
+    crate::notification_access::status()
+}
+
+/// Have macOS ask about notifications, or open their pane of System Settings when it already has: it asks once.
+#[cfg(target_os = "macos")]
+#[tauri::command(async)]
+pub fn allow_notifications(app: AppHandle) -> Result<(), String> {
+    use crate::notification_access::{NotificationAccess, request, status};
+    if status() == NotificationAccess::Unasked {
+        request();
+        return Ok(());
+    }
+    crate::open::open(format!(
+        "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id={}",
+        app.config().identifier
+    ))
+}
+
+/// The guide's "Restart now": it comes back on the step it was on.
+#[tauri::command]
+pub fn restart_app(app: AppHandle) {
+    guide::set_step(&app, Some(GuideStep::Permission));
+    applog::log("app: restarting for the Screen Recording permission");
+    app.restart();
+}
+
+/// The licence texts shown in the About section.
 #[tauri::command]
 pub fn licences() -> Licences {
     Licences {
         llama: include_str!("../licenses/llama.cpp-MIT.txt"),
         model: include_str!("../licenses/yigdzin-model-Apache-2.0.txt"),
+        fonts: include_str!("../licenses/fonts-OFL-1.1.txt"),
     }
 }
 
@@ -303,6 +403,25 @@ pub fn licences() -> Licences {
 #[tauri::command]
 pub fn open_repository() -> Result<(), String> {
     crate::open::open("https://github.com/jerefrer/tibetan-screen-ocr")
+}
+
+/// Open BDRC's site in the default browser.
+#[tauri::command]
+pub fn open_bdrc() -> Result<(), String> {
+    crate::open::open("https://www.bdrc.io")
+}
+
+/// Show the folder of the app's and the engine's logs.
+#[tauri::command]
+pub fn open_log_folder() -> Result<(), String> {
+    let log = log_path();
+    crate::open::open(log.parent().unwrap_or(&log))
+}
+
+/// Show the folder the model is in.
+#[tauri::command]
+pub fn open_model_folder() -> Result<(), String> {
+    crate::open::open(resolve_model_dir(&models_root()))
 }
 
 /// The file extensions the settings window lets the user import as a sound on this OS.
@@ -436,6 +555,18 @@ pub fn locale() -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn should_offer_to_resume_only_when_a_download_left_bytes_behind() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(!has_partial_download(root.path()));
+        let staging = root.path().join(".staging-1.0.0");
+        std::fs::create_dir(&staging).unwrap();
+        std::fs::write(staging.join("a.gguf.part"), b"").unwrap();
+        assert!(!has_partial_download(root.path()));
+        std::fs::write(staging.join("a.gguf.part"), b"bytes").unwrap();
+        assert!(has_partial_download(root.path()));
+    }
 
     #[test]
     fn should_treat_equivalent_accelerators_as_the_same_shortcut() {

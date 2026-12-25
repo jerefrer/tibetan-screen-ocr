@@ -4,7 +4,7 @@ https://huggingface.co/BDRC/tibetan-ocr
 The OCR model this app downloads is the Yigdzin model published by the Buddhist Digital
 Resource Center (BDRC) under the Apache License, Version 2.0. The downloaded files are a GGUF
 conversion of that model (quantised text model and vision encoder); they are not modified
-otherwise. This app is unofficial and is not made, endorsed or supported by BDRC.
+otherwise.
 
 The full licence text follows.
 
