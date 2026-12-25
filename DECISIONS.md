@@ -418,3 +418,102 @@
 **Revisit if:** BDRC wants to host the files itself (the manifest URL is in `tauri.conf.json`, and Hugging Face redirects a moved repository).
 
 ---
+
+## 2026-12-25 — An official BDRC app
+**Chosen:** User decision, agreed by BDRC's CTO (Élie Roux): the app is presented as BDRC's. The welcome guide and About show the knot of BDRC's logo and "by the Buddhist Digital Resource Center", and "unofficial" is gone from the app and the README. The app icon and the bundle identifier stay as they are.
+**Alternatives:** Stay an unofficial tool that credits BDRC; replace the icon with BDRC's logo.
+**Why:** The model is BDRC's, and BDRC wants to offer the app. The icon already uses the gold of BDRC's palette and says what the app does, which the knot would not. The identifier holds the users' settings and the Screen Recording permission, so changing it is a migration of its own.
+**Trade-offs:** The repository, the Hugging Face model, the signing certificate and the update URL still belong to Jérémy's accounts.
+**Revisit if:** The repository moves to BDRC: identifier, certificate and updater endpoint have to be planned together.
+
+---
+
+## 2026-12-25 — One look on every OS, light and dark
+**Chosen:** User decision: every window has the same BDRC look on macOS, Windows and Linux. It replaces the skin per OS (System Settings, Fluent, Adwaita) of 2026-12-11 and Phase 3. The windows follow the system's theme, or the one set in `theme` (`system`, `light`, `dark`). Crimson `#8b1e2b` leads in light mode and gold `#e5a832` in dark mode, where crimson on the dark ground has a contrast of 1.8. Text stays in the OS's typeface; Jomolhari (Tibetan) and a subset of Source Serif 4 (the app's name) are bundled. About is a section of Settings.
+**Alternatives:** Keep the native skins and tint them; light only.
+**Why:** The app now carries an institution's identity, which three skins would dilute, and each window had to be designed and checked three times. Bundling Jomolhari makes the Tibetan in the guide look the same everywhere: Windows and Linux have other fonts, or none.
+**Trade-offs:** The windows no longer pass for the OS's own. The fonts add about 360 KB.
+**Revisit if:** Users find the windows out of place on one OS.
+
+---
+
+## 2026-12-25 — Default shortcut: Control+Option+Command+T on the Mac
+**Chosen:** User decision: new installs on the Mac get Control+Option+Command+T, three keys in a row, easier to press than Command+Option+Shift+T. Windows and Linux keep Ctrl+Alt+Shift+T. An install from before 0.5 keeps the shortcut it had: `load_at_launch` recognises one by its settings file, or by its model when it never saved a setting.
+**Alternatives:** The same keys everywhere; move existing users too.
+**Why:** On a PC the key between Ctrl and Alt is the Windows key, whose combinations belong to the system. Changing a shortcut people have learnt, in an update that installs itself, would look like a broken app.
+**Trade-offs:** Two defaults to document, and Macs that differ by install date.
+**Revisit if:** The shortcut clashes with a common app.
+
+---
+
+## 2026-12-25 — Welcome guide, and how the Screen Recording permission is detected
+**Chosen:** The first-run window becomes a guide in steps (welcome, model, permission on the Mac, try it, ready). Its step is saved in `guide_step`, so it comes back after a restart or a quit; `null` means over. While the permission step is shown, the app asks for the permission every second or so, in its own process and in a new process of itself (`--screen-recording-probe`). If neither sees it once the user is back from System Settings, the guide offers "Restart now".
+**Alternatives:** Always ask for a restart; try a capture and look for window titles; only offer the button.
+**Why:** macOS appears to answer a running process with what it knew when the process first asked, so a new process should see the change at once. `screencapture`, which takes the picture, is a new process too, so no restart should be needed.
+**Trade-offs:** A short-lived process per second while that step is open. The behaviour is not documented by Apple, hence the restart button as a way out.
+**Revisit if:** The test on a real grant shows that only a restart helps: then drop the probe.
+
+---
+
+## 2026-12-25 — The menu holds only actions
+**Chosen:** User decision, after trying the new look: the menu bar menu is Capture (with its keys, on the Mac), Settings, Check for updates and Quit, plus "Restart to update" when an update is ready. The text format, line breaks and automatic installs are only in Settings; the log folder and About are in Settings > About.
+**Alternatives:** Keep the quick switches for the text format in the menu.
+**Why:** Eleven lines hid the one that matters, and every switch existed twice.
+**Trade-offs:** Going back and forth between Unicode and Wylie now takes the settings window.
+**Revisit if:** Users who alternate between the two ask for a quick switch.
+
+---
+
+## 2026-12-25 — One window at a time for the Screen Recording permission
+**Chosen:** The first click in the guide only has macOS ask its own question, whose button leads to System Settings. The app remembers it was asked (`screen_recording_asked`), and later clicks open System Settings. The guide says to accept macOS's "Quit & Reopen": it saves its step, so it carries on after it.
+**Alternatives:** Open System Settings at once and leave out macOS's question; do both, as before.
+**Why:** Both at once put two windows in competition (seen in Jérémy's test). Without the question the app may not be listed in System Settings, and macOS asks it only once, so it cannot be the only way either.
+**Trade-offs:** Someone who was asked by an older version sees nothing on the first click, and has to click "Open System Settings".
+**Revisit if:** macOS changes how it asks.
+
+---
+
+## 2026-12-25 — macOS's other questions are asked from the guide, not over a capture
+**Chosen:** On "Try it here" the guide takes a one-point picture and throws it away, so that macOS (15 and later) asks at once whether the app may read the screen directly; a line on the page says to choose Allow. The guide window stays over the others until a capture has worked. Captures made there show their result in the guide and send no notification; the first notification goes out on the last step, whose text says why macOS then asks about notifications.
+**Alternatives:** Let each question come when macOS thinks of it.
+**Why:** In Jérémy's test the first question came just after the selection; answering it left the guide behind the other windows, and the notifications question followed while the result was due. The system log shows macOS's question is tied to the first picture taken through the app, whatever its size.
+**Trade-offs:** macOS does not say whether it asked, so the line shows on every Mac with macOS 15 or later. macOS repeats the direct access question from time to time, outside the guide.
+**Revisit if:** The app moves to macOS's own window picker, which needs neither permission.
+
+---
+
+## 2026-12-25 — In the Dock and the menu bar by default, on the Mac
+**Chosen:** User decision: new installs on the Mac show the app in the Dock and in the menu bar, and `app_icon` (`both`, `dock`, `menu_bar`) in Settings > General chooses. With a Dock icon the app has ⌘Tab and its own menus at the top of the screen; a click on the icon with no window open leads to the unfinished guide, or to Settings. Installs from before 0.5 stay in the menu bar only.
+**Alternatives:** Menu bar only, as before; a Dock icon only while a window is open.
+**Why:** In the menu bar only, a window that goes behind the others cannot be found again: no Dock icon, no ⌘Tab. That happened in Jérémy's test of the guide. A menu bar full of icons, or the notch, can also hide the app altogether.
+**Trade-offs:** One more icon in the Dock for a tool mostly used by its shortcut. A Dock app still opens no window at launch, so that starting at login stays silent.
+**Revisit if:** Users mostly switch it off.
+
+---
+
+## 2026-12-25 — A new bundle identifier must not reuse the old app's path
+**Chosen:** Note for the hand-over to BDRC, found while testing: when the identifier changes but the app stays at the same path, macOS 27 takes the Screen Recording record of the old identifier for this app's, asks its question, and does not add the app to the list in System Settings, so the permission cannot be given.
+**Alternatives:** None tried yet.
+**Why:** Seen with a trial build whose identifier went from `.test` to `.test2` in the same folder; the system log says `markedDenied via=alreadyInTCC`, and `tccutil` refuses to reset the old identifier once no app has it.
+**Trade-offs:** The updater replaces the app in place, so an update that changes the identifier would hit this on every Mac.
+**Revisit if:** The identifier has to change: reset the old record while the old app is still installed, or ship under another file name, and try it first.
+
+---
+
+## 2026-12-25 — Notifications have their own step in the guide, on the Mac
+**Chosen:** User decision: between "Try it here" and "You're ready", a step shows what a notification is for and what macOS's question looks like, with "Allow notifications" and "Just play a sound" (which turns notifications off, so macOS never asks). The app asks through `UNUserNotificationCenter`, which also tells the answer: the step ends on the same tick as the others, or offers System Settings after a refusal. It replaces the notification sent from the last step, decided earlier the same day.
+**Alternatives:** A line of text on the last step, as first built; let the first notification bring the question up.
+**Why:** macOS's message ("Notifications may include alerts, sounds and icon badges") says nothing about this app, disappears behind its Options menu, and is easily taken for an advertisement.
+**Trade-offs:** A sixth step on the Mac. The notifications themselves still go through Tauri's plugin and the older macOS interface; both share one permission.
+**Revisit if:** Tauri's plugin moves to `UNUserNotificationCenter` and exposes the permission itself.
+
+---
+
+## 2026-12-25 — Tight or careless selections: a margin, no letter scraps, no repeated line
+**Chosen:** After the upscale, a side with less than a quarter of a line of blank page gets a full line of it. Before the upscale, ink that touches the left or right side and reaches at most a quarter of a line into the capture is erased. When the capture holds one line of ink and every line of the answer is that same line, one copy is kept.
+**Alternatives:** The margin before the upscale (it counts in the height, so small text was upscaled less: 17% errors on 15 px text, bench gate failed). Erasing up to half a line (a final letter visible at more than 80% was dropped 28 times out of 28). Half a line of margin (one invented text left in 140, against none). General filters on repeated text (the spike's two made results worse, hence the strict condition).
+**Why:** In Jérémy's test, selecting three syllables gave the text twice, or made-up text of up to 2,053 characters. The model takes a piece of a letter for the start of a word and writes a sequel; without a margin it also repeats lines or sees no text. Measured with the app's own code on 360 selections of the guide's page and of the test fonts: 44 invented texts and 8 empty results before, none after, and all 327 edge letters visible at 80% or more on the guide's page were kept. The bench went from 3.9% to 3.2%.
+**Trade-offs:** A letter cut near its middle is often left out or misread. A tight selection makes a larger image, so a little more work on a slow processor. `spike/prep.py` no longer describes the whole preprocessing: `prepare` still matches it, `prepare_bands` adds the first two steps.
+**Revisit if:** The model is trained on tight crops.
+
+---
