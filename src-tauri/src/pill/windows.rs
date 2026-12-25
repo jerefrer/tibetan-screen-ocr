@@ -1,9 +1,10 @@
 //! The pill on Windows: a layered, click-through, topmost window that never takes the focus, drawn by
 //! `raster` in the app's light or dark theme. It lives on its own thread, whose message loop turns the
-//! spinner on a timer, until `hide` closes it.
+//! spinner and keeps the window beside the cursor on two timers, until `hide` closes it.
 //!
-//! The thread is made per-monitor DPI aware, so every coordinate here is a physical pixel, and the pill
-//! is drawn at the scale of the monitor under the cursor.
+//! The thread is made per-monitor DPI aware, so every coordinate here is a physical pixel. The pill is
+//! drawn at the scale of the monitor under the cursor when it appears, and keeps that size if the cursor
+//! then goes to a monitor with another scale.
 
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
@@ -25,9 +26,10 @@ use windows_sys::Win32::UI::HiDpi::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, GetPhysicalCursorPos, KillTimer,
-    MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SW_SHOWNOACTIVATE, SetTimer, ShowWindow, TranslateMessage,
-    ULW_ALPHA, UpdateLayeredWindow, WM_CLOSE, WM_DESTROY, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    SetTimer, SetWindowPos, ShowWindow, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WM_CLOSE, WM_DESTROY,
+    WM_DPICHANGED, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 use super::raster::{self, Bounds, Palette, SHADOW_BLUR, SHADOW_DROP};
@@ -42,7 +44,10 @@ const SPACING: f64 = 8.0;
 const FONT: f64 = 13.0;
 /// Spinner frame interval, in milliseconds.
 const TICK: u32 = 80;
-const TIMER_ID: usize = 1;
+const SPINNER_TIMER: usize = 1;
+/// Interval between two looks at the mouse, in milliseconds. Windows rounds it up to about 16.
+const FOLLOW_EVERY: u32 = 15;
+const FOLLOW_TIMER: usize = 2;
 
 /// The pill on screen: its window, as an address (a window handle may cross threads), and its thread.
 struct Shown {
@@ -54,21 +59,21 @@ static SHOWN: Mutex<Option<Shown>> = Mutex::new(None);
 
 /// Where the mouse is, in physical pixels of the virtual screen (y down), whatever the caller's DPI
 /// awareness.
-pub fn cursor_location() -> Option<(f64, f64)> {
+fn cursor_location() -> Option<(f64, f64)> {
     let mut p = POINT { x: 0, y: 0 };
     // SAFETY: writes one POINT.
     (unsafe { GetPhysicalCursorPos(&mut p) } != 0).then_some((f64::from(p.x), f64::from(p.y)))
 }
 
-/// Show the pill beside `cursor` (from `cursor_location`), replacing one already shown. Returns once the
-/// window is up, or could not be made.
-pub fn show(cursor: Option<(f64, f64)>, text: &str) {
+/// Show the pill beside the cursor and keep it there, replacing one already shown. Returns once the window
+/// is up, or could not be made.
+pub fn show(text: &str) {
     hide();
     let (ready, window) = mpsc::channel();
     let text = text.to_string();
     let Ok(thread) = std::thread::Builder::new()
         .name("pill-window".into())
-        .spawn(move || run(cursor, &text, &ready))
+        .spawn(move || run(&text, &ready))
     else {
         return;
     };
@@ -97,6 +102,8 @@ struct Pill {
     dib: Dib,
     font: HFONT,
     text: Vec<u16>,
+    /// The mouse position the window was last placed for.
+    cursor: (f64, f64),
     /// The window's top-left corner and size on the virtual screen.
     position: POINT,
     size: SIZE,
@@ -118,10 +125,10 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 /// The pill thread: make the window, report it, and run its messages until it is closed.
-fn run(cursor: Option<(f64, f64)>, text: &str, ready: &mpsc::Sender<Option<usize>>) {
+fn run(text: &str, ready: &mpsc::Sender<Option<usize>>) {
     // SAFETY: changes only this thread's awareness, which ends with the pill.
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-    let Some(hwnd) = create(cursor, text) else {
+    let Some(hwnd) = create(text) else {
         let _ = ready.send(None);
         return;
     };
@@ -210,9 +217,39 @@ fn colorref(rgb: [u8; 3]) -> COLORREF {
     u32::from(rgb[0]) | (u32::from(rgb[1]) << 8) | (u32::from(rgb[2]) << 16)
 }
 
+/// The window's top-left corner that puts the capsule, `bounds` inside the window, beside `cursor`.
+fn position_beside(cursor: (f64, f64), bounds: Bounds, scale: f64) -> POINT {
+    let (left, top) = place_top_down(cursor, (bounds.width, bounds.height), &screens(), scale);
+    POINT {
+        x: (left - bounds.left).round() as i32,
+        y: (top - bounds.top).round() as i32,
+    }
+}
+
+/// Move the window back beside the mouse, if the mouse moved. Its picture moves with it as it is.
+fn follow(pill: &mut Pill) {
+    let Some(cursor) = cursor_location().filter(|c| *c != pill.cursor) else {
+        return;
+    };
+    pill.cursor = cursor;
+    pill.position = position_beside(cursor, pill.bounds, pill.scale);
+    // SAFETY: the pill's own window, on its own thread.
+    unsafe {
+        SetWindowPos(
+            pill.hwnd,
+            null_mut(),
+            pill.position.x,
+            pill.position.y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
 /// Lay the pill out, make its window and draw its first frame.
-fn create(cursor: Option<(f64, f64)>, text: &str) -> Option<HWND> {
-    let cursor = cursor.or_else(cursor_location).unwrap_or((0.0, 0.0));
+fn create(text: &str) -> Option<HWND> {
+    let cursor = cursor_location().unwrap_or((0.0, 0.0));
     let scale = scale_at(cursor);
     let palette = raster::palette(dark_theme());
     let text = wide(text);
@@ -254,15 +291,17 @@ fn create(cursor: Option<(f64, f64)>, text: &str) -> Option<HWND> {
         let width = (PADDING * 2.0 + SPINNER + SPACING) * scale + f64::from(extent.cx);
         let width = width.ceil();
         let margin = ((SHADOW_BLUR + SHADOW_DROP) * scale).ceil();
-        let (left, top) = place_top_down(cursor, (width, height), &screens(), scale);
         let size = SIZE {
             cx: (width + 2.0 * margin) as i32,
             cy: (height + 2.0 * margin) as i32,
         };
-        let position = POINT {
-            x: (left - margin).round() as i32,
-            y: (top - margin).round() as i32,
+        let bounds = Bounds {
+            left: margin,
+            top: margin,
+            width,
+            height,
         };
+        let position = position_beside(cursor, bounds, scale);
         let dib = Dib::new(screen, size.cx, size.cy);
         ReleaseDC(null_mut(), screen);
         let Some(dib) = dib else {
@@ -305,14 +344,10 @@ fn create(cursor: Option<(f64, f64)>, text: &str) -> Option<HWND> {
             dib,
             font,
             text,
+            cursor,
             position,
             size,
-            bounds: Bounds {
-                left: margin,
-                top: margin,
-                width,
-                height,
-            },
+            bounds,
             text_at: (
                 (margin + pad + (SPINNER + SPACING) * scale).round() as i32,
                 (margin + (height - f64::from(extent.cy)) / 2.0).round() as i32,
@@ -329,7 +364,8 @@ fn create(cursor: Option<(f64, f64)>, text: &str) -> Option<HWND> {
             }
         });
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-        SetTimer(hwnd, TIMER_ID, TICK, None);
+        SetTimer(hwnd, SPINNER_TIMER, TICK, None);
+        SetTimer(hwnd, FOLLOW_TIMER, FOLLOW_EVERY, None);
         Some(hwnd)
     }
 }
@@ -398,12 +434,18 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
                 if let Ok(mut slot) = p.try_borrow_mut()
                     && let Some(pill) = slot.as_mut()
                 {
-                    pill.phase = pill.phase.wrapping_add(1);
-                    draw(pill);
+                    if wparam == FOLLOW_TIMER {
+                        follow(pill);
+                    } else {
+                        pill.phase = pill.phase.wrapping_add(1);
+                        draw(pill);
+                    }
                 }
             });
             0
         }
+        // On a monitor with another scale the pill keeps the size it was drawn at.
+        WM_DPICHANGED => 0,
         WM_CLOSE => {
             // SAFETY: the pill's own window, on its own thread.
             unsafe { DestroyWindow(hwnd) };
@@ -412,7 +454,8 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         WM_DESTROY => {
             // SAFETY: as above; ends this thread's message loop.
             unsafe {
-                KillTimer(hwnd, TIMER_ID);
+                KillTimer(hwnd, SPINNER_TIMER);
+                KillTimer(hwnd, FOLLOW_TIMER);
                 PostQuitMessage(0);
             }
             0

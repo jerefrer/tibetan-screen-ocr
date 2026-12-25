@@ -2,26 +2,24 @@
 //!
 //! - X11: a pill like the Windows one, a click-through GTK popup that never takes the focus. `raster` draws
 //!   the capsule, its shadow and the spinner into a cairo image surface (cairo's `ARgb32` is premultiplied
-//!   BGRA on little-endian machines, the layout `raster` produces), pango writes the text, and a timer
-//!   turns the spinner.
+//!   BGRA on little-endian machines, the layout `raster` produces), pango writes the text, one timer turns
+//!   the spinner and another keeps the window beside the cursor.
 //! - Wayland: an app cannot place a window beside the cursor, so a slow capture shows a "Reading…"
 //!   notification instead (DECISIONS.md, 2026-12-13); hiding it does nothing.
 //!
-//! GTK may only be touched from the main thread. `show`, `hide` and the drawing run there (the caller
-//! hops over with `run_on_main_thread`); `cursor_location` makes that hop itself.
+//! GTK may only be touched from the main thread. Everything here runs there (the caller hops over with
+//! `run_on_main_thread`).
 //!
 //! GDK's coordinates are logical: a monitor with a scale factor of 2 is half as many units wide as it has
 //! pixels. The window is laid out in logical units, and its pixels are drawn at the monitor's scale.
 
 use std::cell::RefCell;
-use std::sync::mpsc;
 use std::time::Duration;
 
 use gtk::cairo::{self, Context, Format, ImageSurface, Operator, Region};
 use gtk::glib::{self, ControlFlow};
 use gtk::pango::{self, FontDescription};
 use gtk::prelude::*;
-use tauri::AppHandle;
 
 use super::raster::{self, Bounds, Palette, SHADOW_BLUR, SHADOW_DROP};
 use super::{TopDown, place_top_down};
@@ -35,8 +33,8 @@ const SPACING: f64 = 8.0;
 const FONT: f64 = 13.0;
 /// Spinner frame interval.
 const TICK: Duration = Duration::from_millis(80);
-/// How long `cursor_location` waits for the main thread.
-const MAIN_THREAD_WAIT: Duration = Duration::from_secs(1);
+/// Interval between two looks at the mouse: once per frame of a 60 Hz screen.
+const FOLLOW_EVERY: Duration = Duration::from_millis(16);
 
 /// How a slow capture tells the user it is still reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,17 +65,7 @@ fn dark_theme() -> bool {
     })
 }
 
-/// Where the mouse is, in GDK's logical coordinates (y down). Runs on the main thread; call it from any
-/// other thread. `None` when the main thread does not answer or there is no pointer.
-pub fn cursor_location(app: &AppHandle) -> Option<(f64, f64)> {
-    let (reply, answer) = mpsc::channel();
-    app.run_on_main_thread(move || {
-        let _ = reply.send(pointer());
-    })
-    .ok()?;
-    answer.recv_timeout(MAIN_THREAD_WAIT).ok().flatten()
-}
-
+/// Where the mouse is, in GDK's logical coordinates (y down). `None` when there is no pointer.
 fn pointer() -> Option<(f64, f64)> {
     let device = gtk::gdk::Display::default()?.default_seat()?.pointer()?;
     let (_, x, y) = device.position();
@@ -107,6 +95,8 @@ fn scale_at(display: &gtk::gdk::Display, point: (f64, f64)) -> f64 {
 /// The pill on screen, and what draws it.
 struct Pill {
     window: gtk::Window,
+    /// The mouse position the window was last placed for.
+    cursor: (f64, f64),
     /// The pill's pixels, `size` device pixels across and down.
     surface: ImageSurface,
     size: (i32, i32),
@@ -119,7 +109,7 @@ struct Pill {
     /// The capsule inside the window, which leaves room for the shadow around it.
     bounds: Bounds,
     phase: usize,
-    timer: Option<glib::SourceId>,
+    timers: Vec<glib::SourceId>,
 }
 
 thread_local! {
@@ -127,16 +117,19 @@ thread_local! {
     static PILL: RefCell<Option<Pill>> = const { RefCell::new(None) };
 }
 
-/// Show the pill beside `cursor` (from `cursor_location`), replacing one already shown. Main thread only.
-pub fn show(cursor: Option<(f64, f64)>, text: &str) {
+/// Show the pill beside the cursor and keep it there, replacing one already shown. Main thread only.
+pub fn show(text: &str) {
     hide();
-    if let Some(pill) = create(cursor, text) {
+    if let Some(pill) = create(text) {
         PILL.with(|p| *p.borrow_mut() = Some(pill));
         PILL.with(|p| {
             if let Some(pill) = p.borrow_mut().as_mut() {
                 // The first frame is ready: the window is drawn from it as soon as it is mapped.
                 pill.window.show();
-                pill.timer = Some(glib::timeout_add_local(TICK, tick));
+                pill.timers = vec![
+                    glib::timeout_add_local(TICK, tick),
+                    glib::timeout_add_local(FOLLOW_EVERY, follow),
+                ];
             }
         });
     }
@@ -145,7 +138,7 @@ pub fn show(cursor: Option<(f64, f64)>, text: &str) {
 /// Take the pill off the screen, if it is there. Main thread only.
 pub fn hide() {
     if let Some(pill) = PILL.with(|p| p.borrow_mut().take()) {
-        if let Some(timer) = pill.timer {
+        for timer in pill.timers {
             timer.remove();
         }
         pill.window.close();
@@ -168,10 +161,37 @@ fn tick() -> ControlFlow {
     ControlFlow::Continue
 }
 
+/// Move the window back beside the mouse, if the mouse moved.
+fn follow() -> ControlFlow {
+    PILL.with(|p| {
+        if let Ok(mut slot) = p.try_borrow_mut()
+            && let Some(pill) = slot.as_mut()
+            && let Some(display) = gtk::gdk::Display::default()
+            && let Some(cursor) = pointer().filter(|c| *c != pill.cursor)
+        {
+            pill.cursor = cursor;
+            let (x, y) = position_beside(&display, cursor, pill.bounds, pill.scale);
+            pill.window.move_(x, y);
+        }
+    });
+    ControlFlow::Continue
+}
+
+/// The window's top-left corner that puts the capsule, `bounds` inside the window, beside `cursor`. GDK
+/// places in logical units, `bounds` is in device pixels at `scale`; the gap is the one at 100 %.
+fn position_beside(display: &gtk::gdk::Display, cursor: (f64, f64), bounds: Bounds, scale: f64) -> (i32, i32) {
+    let size = (bounds.width / scale, bounds.height / scale);
+    let (left, top) = place_top_down(cursor, size, &screens(display), 1.0);
+    (
+        (left - bounds.left / scale).round() as i32,
+        (top - bounds.top / scale).round() as i32,
+    )
+}
+
 /// Lay the pill out, make its window and draw its first frame. The window is not shown yet.
-fn create(cursor: Option<(f64, f64)>, text: &str) -> Option<Pill> {
+fn create(text: &str) -> Option<Pill> {
     let display = gtk::gdk::Display::default()?;
-    let cursor = cursor.or_else(pointer).unwrap_or((0.0, 0.0));
+    let cursor = pointer().unwrap_or((0.0, 0.0));
     let scale = scale_at(&display, cursor);
     let palette = raster::palette(dark_theme());
 
@@ -194,8 +214,12 @@ fn create(cursor: Option<(f64, f64)>, text: &str) -> Option<Pill> {
     let units = (to_units(width + 2.0 * margin), to_units(height + 2.0 * margin));
     let size = (units.0 * scale as i32, units.1 * scale as i32);
 
-    // GDK places in logical units: the pill's size in them, and the gap at 100 %.
-    let (left, top) = place_top_down(cursor, (width / scale, height / scale), &screens(&display), 1.0);
+    let bounds = Bounds {
+        left: margin,
+        top: margin,
+        width,
+        height,
+    };
     let window = gtk::Window::new(gtk::WindowType::Popup);
     window.set_app_paintable(true);
     window.set_decorated(false);
@@ -210,10 +234,8 @@ fn create(cursor: Option<(f64, f64)>, text: &str) -> Option<Pill> {
     if let Some(visual) = gtk::prelude::WidgetExt::screen(&window).and_then(|s| s.rgba_visual()) {
         window.set_visual(Some(&visual));
     }
-    window.move_(
-        (left - margin / scale).round() as i32,
-        (top - margin / scale).round() as i32,
-    );
+    let (x, y) = position_beside(&display, cursor, bounds, scale);
+    window.move_(x, y);
     // An empty input region lets every click through. It needs the native window, hence the realize.
     window.realize();
     if let Some(native) = window.window() {
@@ -239,6 +261,7 @@ fn create(cursor: Option<(f64, f64)>, text: &str) -> Option<Pill> {
     let surface = ImageSurface::create(Format::ARgb32, size.0, size.1).ok()?;
     let mut pill = Pill {
         window,
+        cursor,
         surface,
         size,
         scale,
@@ -250,14 +273,9 @@ fn create(cursor: Option<(f64, f64)>, text: &str) -> Option<Pill> {
             (margin + (height - f64::from(text_height)) / 2.0).round(),
         ),
         spinner_centre: (margin + pad + SPINNER * scale / 2.0, margin + height / 2.0),
-        bounds: Bounds {
-            left: margin,
-            top: margin,
-            width,
-            height,
-        },
+        bounds,
         phase: 0,
-        timer: None,
+        timers: Vec::new(),
     };
     render(&mut pill).ok()?;
     Some(pill)

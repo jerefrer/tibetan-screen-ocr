@@ -1,5 +1,6 @@
-//! The pill shown beside the selection while a capture is being read: "Reading the text…" and a spinner.
+//! The pill shown beside the cursor while a capture is being read: "Reading the text…" and a spinner.
 //!
+//! It follows the cursor until it goes, so whatever it covers can be uncovered by moving the mouse.
 //! It appears only when reading takes longer than `SHOW_AFTER`, so a fast Mac never sees it flash, and it
 //! goes away as soon as the capture ends, before the notification or sound. It never takes the focus from
 //! the app the user is about to paste into, and clicks go through it.
@@ -55,9 +56,8 @@ pub struct Display {
     pub visible: Rect,
 }
 
-/// Where the pill's bottom-left corner goes. Below and to the right of the cursor, which rests on the
-/// corner where the selection ended; on the other side when that would leave the cursor's screen; always
-/// inside that screen's usable area. Coordinates are AppKit's (y up); `scale` turns the gap and margin
+/// Where the pill's bottom-left corner goes. Below and to the right of the cursor; on the other side when
+/// that would leave the cursor's screen; always inside that screen's usable area. Coordinates are AppKit's (y up); `scale` turns the gap and margin
 /// into the coordinates' unit (1.0 for AppKit's points).
 pub fn place(cursor: (f64, f64), size: (f64, f64), displays: &[Display], scale: f64) -> (f64, f64) {
     let (cx, cy) = cursor;
@@ -152,18 +152,17 @@ impl Drop for Delayed {
     }
 }
 
-/// Show the pill if reading outlasts `SHOW_AFTER`, until the returned value is dropped. Call it when the
-/// selection has just been made: the cursor is still where the selection ended.
+/// Show the pill beside the cursor if reading outlasts `SHOW_AFTER`, and keep it there as the mouse moves,
+/// until the returned value is dropped.
 pub fn while_reading(app: &AppHandle) -> Delayed {
     #[cfg(target_os = "macos")]
     {
-        let cursor = macos::cursor_location();
         let (on_show, on_hide) = (app.clone(), app.clone());
         after(
             SHOW_AFTER,
             move || {
                 let text = t("pill.reading");
-                let _ = on_show.run_on_main_thread(move || macos::show(cursor, &text));
+                let _ = on_show.run_on_main_thread(move || macos::show(&text));
             },
             move || {
                 let _ = on_hide.run_on_main_thread(macos::hide);
@@ -173,22 +172,20 @@ pub fn while_reading(app: &AppHandle) -> Delayed {
     #[cfg(windows)]
     {
         let _ = app;
-        let cursor = windows::cursor_location();
         let text = t("pill.reading");
-        after(SHOW_AFTER, move || windows::show(cursor, &text), windows::hide)
+        after(SHOW_AFTER, move || windows::show(&text), windows::hide)
     }
     #[cfg(target_os = "linux")]
     {
         use crate::shortcut_linux::session_from_env;
         match linux::reading_sign(session_from_env(|name| std::env::var(name).ok())) {
             linux::Sign::Pill => {
-                let cursor = linux::cursor_location(app);
                 let (on_show, on_hide) = (app.clone(), app.clone());
                 after(
                     SHOW_AFTER,
                     move || {
                         let text = t("pill.reading");
-                        let _ = on_show.run_on_main_thread(move || linux::show(cursor, &text));
+                        let _ = on_show.run_on_main_thread(move || linux::show(&text));
                     },
                     move || {
                         let _ = on_hide.run_on_main_thread(linux::hide);
@@ -292,6 +289,27 @@ mod tests {
     fn should_use_first_screen_when_cursor_is_on_none() {
         let (x, y) = place((-5000.0, -5000.0), SIZE, &displays(), 1.0);
         assert_eq!((x, y), (MARGIN, MARGIN));
+    }
+
+    #[test]
+    fn should_never_cover_the_cursor_when_following_it_across_the_screens() {
+        // A Dock at the bottom of the main screen: the cursor can go where the pill may not.
+        let mut displays = displays();
+        displays[0].visible.y = 80.0;
+        displays[0].visible.height -= 80.0;
+        for x in (0..=3360).step_by(5) {
+            for y in (0..=900).step_by(5) {
+                let cursor = (f64::from(x), f64::from(y));
+                let (left, bottom) = place(cursor, SIZE, &displays, 1.0);
+                let pill = Rect {
+                    x: left,
+                    y: bottom,
+                    width: SIZE.0,
+                    height: SIZE.1,
+                };
+                assert!(!pill.contains(cursor), "{cursor:?} is under {pill:?}");
+            }
+        }
     }
 
     #[test]

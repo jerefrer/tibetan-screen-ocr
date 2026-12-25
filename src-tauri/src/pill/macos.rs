@@ -1,21 +1,21 @@
 //! The pill as an AppKit panel: a rounded translucent HUD that never activates the app or takes clicks.
-//! Everything but `cursor_location` runs on the main thread (`while_reading` dispatches there).
+//! Everything runs on the main thread (`while_reading` dispatches there), where a timer keeps the panel
+//! beside the cursor.
 
 use std::cell::RefCell;
+use std::ptr::NonNull;
 
 use block2::RcBlock;
-use core_graphics::event::CGEvent;
-use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use objc2::rc::Retained;
 use objc2::runtime::Bool;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSBezierPath, NSColor, NSControlSize, NSFont, NSFontWeightMedium, NSImage, NSPanel,
+    NSBackingStoreType, NSBezierPath, NSColor, NSControlSize, NSEvent, NSFont, NSFontWeightMedium, NSImage, NSPanel,
     NSProgressIndicator, NSProgressIndicatorStyle, NSScreen, NSStatusWindowLevel, NSTextField, NSView,
     NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
     NSWindowCollectionBehavior, NSWindowStyleMask,
 };
-use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer};
 
 use super::{Display, Rect, place};
 
@@ -23,48 +23,64 @@ const HEIGHT: f64 = 34.0;
 const PADDING: f64 = 14.0;
 const SPINNER: f64 = 16.0;
 const SPACING: f64 = 8.0;
+/// Seconds between two looks at the mouse: once per frame of a 60 Hz screen.
+const FOLLOW_EVERY: f64 = 1.0 / 60.0;
+
+/// The pill on screen, and the timer that moves it.
+struct Shown {
+    panel: Retained<NSPanel>,
+    timer: Retained<NSTimer>,
+    /// The mouse position the panel was last placed for.
+    cursor: (f64, f64),
+}
 
 thread_local! {
     /// The pill on screen, if any. Only the main thread touches it.
-    static PANEL: RefCell<Option<Retained<NSPanel>>> = const { RefCell::new(None) };
+    static SHOWN: RefCell<Option<Shown>> = const { RefCell::new(None) };
 }
 
-/// Where the mouse is, in Core Graphics' global points (origin at the main screen's top-left, y down).
-/// Safe off the main thread.
-pub fn cursor_location() -> Option<(f64, f64)> {
-    let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState).ok()?;
-    let point = CGEvent::new(source).ok()?.location();
-    Some((point.x, point.y))
+/// Where the mouse is, in AppKit's points (y up).
+fn cursor_location() -> (f64, f64) {
+    let point = NSEvent::mouseLocation();
+    (point.x, point.y)
 }
 
-/// Show the pill beside `cursor` (from `cursor_location`), replacing one already shown.
-pub fn show(cursor: Option<(f64, f64)>, text: &str) {
-    let Some(mtm) = MainThreadMarker::new() else {
-        return;
-    };
-    hide();
-    let screens = NSScreen::screens(mtm);
-    let displays: Vec<Display> = screens
+fn displays(mtm: MainThreadMarker) -> Vec<Display> {
+    NSScreen::screens(mtm)
         .iter()
         .map(|s| Display {
             frame: rect_of(s.frame()),
             visible: rect_of(s.visibleFrame()),
         })
-        .collect();
-    // AppKit's y goes up from the main screen's bottom edge; Core Graphics' goes down from its top edge.
-    let main_height = displays.first().map_or(0.0, |d| d.frame.height);
-    let cursor = cursor.map(|(x, y)| (x, main_height - y)).unwrap_or_else(|| {
-        let v = displays.first().map_or(
-            Rect {
-                x: 0.0,
-                y: 0.0,
-                width: 0.0,
-                height: 0.0,
-            },
-            |d| d.visible,
-        );
-        (v.x + v.width / 2.0, v.y + v.height / 2.0)
+        .collect()
+}
+
+/// Move the panel back beside the mouse, if the mouse moved.
+fn follow() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    SHOWN.with(|s| {
+        if let Ok(mut slot) = s.try_borrow_mut()
+            && let Some(shown) = slot.as_mut()
+        {
+            let cursor = cursor_location();
+            if cursor != shown.cursor {
+                shown.cursor = cursor;
+                let size = shown.panel.frame().size;
+                let (x, y) = place(cursor, (size.width, size.height), &displays(mtm), 1.0);
+                shown.panel.setFrameOrigin(NSPoint::new(x, y));
+            }
+        }
     });
+}
+
+/// Show the pill beside the cursor and keep it there, replacing one already shown.
+pub fn show(text: &str) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    hide();
 
     let label = NSTextField::labelWithString(&NSString::from_str(text), mtm);
     // SAFETY: a constant AppKit exports.
@@ -99,7 +115,8 @@ pub fn show(cursor: Option<(f64, f64)>, text: &str) {
     content.addSubview(&spinner);
     content.addSubview(&label);
 
-    let (x, y) = place(cursor, (width, HEIGHT), &displays, 1.0);
+    let cursor = cursor_location();
+    let (x, y) = place(cursor, (width, HEIGHT), &displays(mtm), 1.0);
     let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
         NSPanel::alloc(mtm),
         ns_rect(x, y, width, HEIGHT),
@@ -107,7 +124,7 @@ pub fn show(cursor: Option<(f64, f64)>, text: &str) {
         NSBackingStoreType::Buffered,
         false,
     );
-    // SAFETY: the panel is kept in PANEL and released by dropping it there, never by closing.
+    // SAFETY: the panel is kept in SHOWN and released by dropping it there, never by closing.
     unsafe { panel.setReleasedWhenClosed(false) };
     panel.setOpaque(false);
     panel.setBackgroundColor(Some(&NSColor::clearColor()));
@@ -125,13 +142,21 @@ pub fn show(cursor: Option<(f64, f64)>, text: &str) {
     panel.orderFrontRegardless();
     // The shadow follows the window's shape as drawn: recompute it now that the rounded mask is on screen.
     panel.invalidateShadow();
-    PANEL.with(|p| *p.borrow_mut() = Some(panel));
+
+    let tick = RcBlock::new(|_: NonNull<NSTimer>| follow());
+    // SAFETY: the block captures nothing, and the timer runs on this thread, the main one.
+    let timer = unsafe { NSTimer::timerWithTimeInterval_repeats_block(FOLLOW_EVERY, true, &tick) };
+    // The common modes: the pill also follows while a menu is open or a window is being resized.
+    // SAFETY: a constant Foundation exports.
+    unsafe { NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
+    SHOWN.with(|s| *s.borrow_mut() = Some(Shown { panel, timer, cursor }));
 }
 
 /// Take the pill off the screen, if it is there.
 pub fn hide() {
-    if let Some(panel) = PANEL.with(|p| p.borrow_mut().take()) {
-        panel.orderOut(None);
+    if let Some(shown) = SHOWN.with(|s| s.borrow_mut().take()) {
+        shown.timer.invalidate();
+        shown.panel.orderOut(None);
     }
 }
 

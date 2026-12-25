@@ -34,7 +34,7 @@ bundles are expected to run on distributions with glibc 2.35+ and webkit2gtk-4.1
   first of `gnome-screenshot`, `spectacle` or `maim` that is installed; with none of them it says so.
 - **Sounds** are played with `pw-play`, `paplay` or `aplay` (the first found; `aplay` reads WAV only, so
   the freedesktop `.oga` sounds need one of the other two). Without a player the capture is silent.
-- **Reading indicator.** A slow capture shows a pill beside the selection under X11. Under Wayland an app
+- **Reading indicator.** A slow capture shows a pill beside the cursor under X11. Under Wayland an app
   cannot place a window there, so a "Reading..." notification is shown instead. The pill is dark only when the
   GTK theme's name ends in `-dark` (for example Yaru-dark).
 - **Start at login** from an AppImage records the AppImage's path (`$APPIMAGE`). The entry goes stale if

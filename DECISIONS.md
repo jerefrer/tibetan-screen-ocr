@@ -562,3 +562,12 @@
 **Revisit if:** The model is trained on tight crops, or true texts often raise a doubt (`reread` in the command line's JSON tells).
 
 ---
+
+## 2026-12-26 — The reading pill follows the cursor
+**Chosen:** User decision: "Reading the text…" stays beside the cursor as the mouse moves, instead of staying where the selection ended (amends 2026-12-12). My calls: it appears where the cursor is at that moment; a timer reads the mouse about 60 times a second, only while the pill is shown; on Windows the pill keeps the size it had on the first monitor when the cursor goes to one with another scale.
+**Alternatives:** A pill to drag or close (it would take clicks meant for the app below, and it is gone in seconds); a fixed corner of the screen (far from the eyes, and it covers something there too).
+**Why:** The pill floats over the page being read, lets clicks through and so could not be moved away. Following the mouse, it can be: moving the mouse uncovers what is below.
+**Trade-offs:** Something moves with the mouse while it reads. Nothing changes under Wayland, where the sign is a notification. The wrong size on a second monitor lasts for one reading.
+**Revisit if:** Users find the moving pill distracting.
+
+---
