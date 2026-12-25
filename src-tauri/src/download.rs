@@ -151,6 +151,10 @@ impl Downloads {
         Ok(())
     }
 
+    pub fn is_running(&self) -> bool {
+        self.slot().is_some()
+    }
+
     /// Ask the running job to stop; it keeps its partial files and reports `Paused`.
     pub fn pause(&self) {
         if let Some(cancel) = self.slot().as_ref() {
