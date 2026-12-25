@@ -25,6 +25,7 @@
   --ok: #2d6a3a;
   --ok-ink: #ffffff;
   --error: #b3261e;
+  --error-ink: #ffffff;
   --focus: #c98a17;
   --chevrons: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='%236e5d57' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5l3-3 3 3M3 9l3 3 3-3'/%3E%3C/svg%3E");
   --scene: linear-gradient(#8b1e2b, #4c1218);
@@ -59,6 +60,7 @@
     --ok: #9fd6ac;
     --ok-ink: #14301b;
     --error: #ff9d92;
+    --error-ink: #4a0f0a;
     --focus: #f3c76b;
     --chevrons: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='%23b7a69e' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5l3-3 3 3M3 9l3 3 3-3'/%3E%3C/svg%3E");
     --scene: linear-gradient(#6f1721, #341010);
@@ -103,6 +105,8 @@ button.primary { padding: 7px 20px; border-color: transparent; background: var(-
 button.primary:hover:not(:disabled) { border-color: transparent; background: var(--accent-hover); }
 button.quiet { border-color: transparent; background: none; color: var(--muted); }
 button.quiet:hover:not(:disabled) { border-color: transparent; color: var(--text); }
+button.danger { border-color: transparent; background: var(--error); color: var(--error-ink); font-weight: 600; }
+button.danger:hover:not(:disabled) { border-color: transparent; filter: brightness(1.1); }
 .buttons { display: flex; gap: 8px; }
 
 /* Drawn here: the system's own list ignores the padding and comes out lower than the buttons. */
@@ -345,6 +349,7 @@ body.settings { display: flex; height: 100vh; overflow: hidden; }
 .row-text { flex: 1 1 auto; min-width: 0; }
 .row-icon { flex: none; width: 21px; height: 21px; color: var(--accent); }
 .row-icon.knot { margin: 0; }
+.row-icon.danger { color: var(--error); }
 svg.row-icon, .external { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 svg.row-icon.solid { fill: currentColor; stroke: none; }
 .with-icon { display: inline-flex; align-items: center; gap: 7px; }

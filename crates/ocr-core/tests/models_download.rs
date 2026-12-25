@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ocr_core::models::{
-    Manifest, ManifestFile, ModelError, activate, active_model, download, download_with_stall_timeout, fetch_manifest,
-    resolve_model_dir,
+    Manifest, ManifestFile, ModelError, activate, active_model, delete_downloaded, download,
+    download_with_stall_timeout, fetch_manifest, resolve_model_dir,
 };
 use sha2::{Digest, Sha256};
 
@@ -297,6 +297,62 @@ fn should_switch_active_version_and_remove_old_one_when_activating() {
     assert_eq!(files.text, root.path().join("v2/a.gguf"));
     assert!(!root.path().join("v1").exists());
     assert!(root.path().join("flat.gguf").exists());
+}
+
+fn activate_version(root: &std::path::Path, version: &str) {
+    managed_version(root, version);
+    let m = Manifest {
+        version: version.into(),
+        files: vec![],
+        alternatives: vec![],
+    };
+    activate(root, &m).unwrap();
+}
+
+fn entries(root: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<_> = std::fs::read_dir(root)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn should_leave_nothing_behind_when_deleting_the_downloaded_model() {
+    let root = tempfile::tempdir().unwrap();
+    activate_version(root.path(), "v1");
+    for leftover in [".staging-v2", ".old-v1", ".old-v0"] {
+        std::fs::create_dir(root.path().join(leftover)).unwrap();
+        std::fs::write(root.path().join(leftover).join("a.gguf.part"), "x").unwrap();
+    }
+
+    delete_downloaded(root.path()).unwrap();
+
+    assert!(active_model(root.path()).is_none());
+    assert_eq!(entries(root.path()), Vec::<String>::new());
+}
+
+#[test]
+fn should_keep_files_placed_by_hand_when_deleting_the_downloaded_model() {
+    let root = tempfile::tempdir().unwrap();
+    activate_version(root.path(), "v1");
+    std::fs::write(root.path().join("flat.gguf"), "x").unwrap();
+    std::fs::create_dir(root.path().join("mine")).unwrap();
+    std::fs::write(root.path().join("mine/other.gguf"), "x").unwrap();
+
+    delete_downloaded(root.path()).unwrap();
+
+    assert_eq!(entries(root.path()), ["flat.gguf", "mine"]);
+    assert!(root.path().join("mine/other.gguf").exists());
+}
+
+#[test]
+fn should_succeed_when_there_is_no_model_to_delete() {
+    let root = tempfile::tempdir().unwrap();
+    delete_downloaded(root.path()).unwrap();
+    delete_downloaded(&root.path().join("never-created")).unwrap();
 }
 
 #[test]

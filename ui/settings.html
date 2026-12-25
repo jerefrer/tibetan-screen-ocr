@@ -122,7 +122,13 @@
           <span id="model-status" class="help" hidden></span>
         </div>
         <button type="button" id="pause" hidden data-i18n="first_run.pause"></button>
-        <button type="button" id="redownload" data-i18n="settings.redownload"></button>
+        <button type="button" id="download"></button>
+        <button type="button" id="delete-model" data-i18n="settings.delete_model"></button>
+      </div>
+      <div class="row" id="delete-ask" role="group" aria-labelledby="delete-question" hidden>
+        <svg class="row-icon danger" aria-hidden="true" viewBox="0 0 24 24"><path d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5M10.3 10.5v6M13.7 10.5v6"/></svg><div class="row-text"><span id="delete-question" data-i18n="settings.delete_model_ask"></span><span id="delete-hint" class="help"></span></div>
+        <button type="button" id="delete-cancel" data-i18n="settings.delete_model_cancel"></button>
+        <button type="button" id="delete-confirm" class="danger" data-i18n="settings.delete_model_confirm"></button>
       </div>
       <div class="row">
         <svg class="row-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 18.5v-13h6l2 2.5h9v10.5z"/></svg><div class="row-text"><span data-i18n="settings.location"></span><span id="model-path" class="help path"></span></div>

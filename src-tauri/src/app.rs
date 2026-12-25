@@ -45,10 +45,10 @@ impl AppState {
 }
 
 /// Holds the one-capture-at-a-time flag; releases it when dropped, panic or not.
-struct CaptureGuard(Arc<AtomicBool>);
+pub struct CaptureGuard(Arc<AtomicBool>);
 
 impl CaptureGuard {
-    fn try_acquire(flag: &Arc<AtomicBool>) -> Option<CaptureGuard> {
+    pub fn try_acquire(flag: &Arc<AtomicBool>) -> Option<CaptureGuard> {
         (!flag.swap(true, Ordering::SeqCst)).then(|| CaptureGuard(Arc::clone(flag)))
     }
 }
@@ -345,6 +345,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             commands::model_status,
             commands::start_download,
             commands::pause_download,
+            commands::delete_model,
             commands::screen_recording_status,
             commands::open_screen_recording_settings,
             commands::capture_now,

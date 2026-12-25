@@ -415,6 +415,47 @@ pub fn activate(root: &Path, m: &Manifest) -> Result<PathBuf, ModelError> {
     Ok(dir)
 }
 
+/// Delete every model the app downloaded, with what paused downloads left behind. Files placed in `root` by
+/// hand stay. Each version is first renamed, which Windows refuses while a file in it is open: a refusal
+/// leaves that version whole and in use.
+pub fn delete_downloaded(root: &Path) -> Result<(), ModelError> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    let mut leftovers = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !entry.file_type()?.is_dir() {
+            continue;
+        }
+        if name.starts_with(".staging-") || name.starts_with(".old-") {
+            leftovers.push(path);
+        } else if path.join(MANIFEST_FILE).is_file() {
+            let old = root.join(format!(".old-{name}"));
+            if old.exists() {
+                fs::remove_dir_all(&old)?;
+                leftovers.retain(|p| *p != old);
+            }
+            fs::rename(&path, &old)?;
+            leftovers.push(old);
+        }
+    }
+    match fs::remove_file(root.join(ACTIVE_FILE)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+        _ => {}
+    }
+    for path in leftovers {
+        match fs::remove_dir_all(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// The active version and its model files, if one is set and complete.
 pub fn active_model(root: &Path) -> Option<(String, ModelFiles)> {
     let version = read_active(root)?;

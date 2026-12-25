@@ -1,17 +1,18 @@
 //! Commands the windows call, and the events they listen to.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use ocr_core::cli::log_path;
 use ocr_core::engine::ModelFiles;
-use ocr_core::models::{active_model, models_root, resolve_model_dir};
-use ocr_core::supervisor::Supervisor;
+use ocr_core::models::{active_model, delete_downloaded, models_root, resolve_model_dir};
+use ocr_core::supervisor::{EngineState, Supervisor};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
-use crate::app::{AppState, ask_for_screen_recording, idle_timeout};
+use crate::app::{AppState, CaptureGuard, ask_for_screen_recording, idle_timeout};
 use crate::applog;
 use crate::capture::has_screen_recording;
 use crate::custom_sounds::{self, ImportError};
@@ -286,6 +287,35 @@ fn download_message(p: &Progress) -> Option<String> {
 #[tauri::command]
 pub fn pause_download(downloads: State<Arc<Downloads>>) {
     downloads.pause();
+}
+
+/// How long the engine may take to let go of the model's files.
+const ENGINE_STOP_WAIT: Duration = Duration::from_secs(5);
+
+/// Settings' "Delete…": remove the downloaded model from the disk. No capture starts meanwhile. Off the main
+/// thread: it waits for the engine, whose open files Windows refuses to delete.
+#[tauri::command(async)]
+pub fn delete_model(app: AppHandle, state: State<AppState>, downloads: State<Arc<Downloads>>) -> Result<(), String> {
+    let Some(_no_capture) = CaptureGuard::try_acquire(&state.capturing) else {
+        return Err(t("settings.delete_model_busy"));
+    };
+    if downloads.is_running() {
+        return Err(t("settings.delete_model_busy"));
+    }
+    let engine = app.state::<Supervisor>();
+    engine.stop();
+    let asked = Instant::now();
+    while engine.state() != EngineState::Stopped && asked.elapsed() < ENGINE_STOP_WAIT {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let result = delete_downloaded(&models_root());
+    match &result {
+        Ok(()) => applog::log("models: deleted from Settings"),
+        Err(e) => applog::log(&format!("models: could not delete: {e}")),
+    }
+    // Also after a failure: part of it may be gone.
+    let _ = app.emit("model-deleted", ());
+    result.map_err(|e| t_with("settings.delete_model_failed", &[("message", &e.to_string())]))
 }
 
 /// Asked every second or so by the guide. Off the main thread: it may start a process to know.

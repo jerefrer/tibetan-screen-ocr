@@ -28,6 +28,7 @@ interface ModelStatus {
   bytes: number;
   path: string;
   downloading: boolean;
+  partial: boolean;
 }
 type UpdateStatus =
   | { state: "idle" | "checking" | "failed" }
@@ -304,13 +305,73 @@ async function restoreHeight(): Promise<void> {
   });
 }
 
-async function showModel(): Promise<ModelStatus> {
+async function showModel(): Promise<void> {
   const m = await invoke<ModelStatus>("model_status");
   const version = m.version ? t("settings.model_version", { version: m.version }) : t("settings.model_manual");
   $("model-version").textContent =
     m.bytes === 0 ? t("settings.model_none") : `${version}, ${t("settings.model_size", { size: formatBytes(m.bytes) })}`;
   $("model-path").textContent = m.path;
-  return m;
+  $("delete-hint").textContent = t("settings.delete_model_hint", { size: formatBytes(m.bytes) });
+  showModelButtons(m);
+}
+
+/// "Download" without a model the app downloaded itself, "Delete…" with one.
+function showModelButtons(m: ModelStatus): void {
+  const ours = m.version !== null;
+  $("download").textContent = t(m.partial ? "first_run.resume" : "first_run.download");
+  $("download").hidden = ours || m.downloading;
+  $("delete-model").hidden = !ours || m.downloading;
+  askToDelete(false);
+}
+
+/// Show the question under the model, or take it away.
+function askToDelete(on: boolean): void {
+  $("delete-ask").hidden = !on;
+  $<HTMLButtonElement>("delete-model").disabled = on;
+  if (on) $("delete-cancel").focus();
+}
+
+function modelSay(text: string | null, isError: boolean): void {
+  const status = $("model-status");
+  status.hidden = text === null;
+  status.textContent = text ?? "";
+  status.classList.toggle("error", isError);
+}
+
+async function deleteModel(): Promise<void> {
+  const buttons = [$<HTMLButtonElement>("delete-cancel"), $<HTMLButtonElement>("delete-confirm")];
+  buttons.forEach((b) => (b.disabled = true));
+  let refusal: string | null = null;
+  try {
+    await invoke("delete_model");
+  } catch (e) {
+    refusal = String(e);
+  }
+  buttons.forEach((b) => (b.disabled = false));
+  await showModel();
+  modelSay(refusal, true);
+}
+
+function wireModel(): void {
+  $("download").addEventListener("click", () => {
+    invoke("start_download").catch((e) =>
+      showProgress({ downloaded: 0, total: 0, state: "error", message: String(e) }),
+    );
+  });
+  $("pause").addEventListener("click", () => void invoke("pause_download"));
+  $("show-folder").addEventListener("click", () => void invoke("open_model_folder"));
+  $("delete-model").addEventListener("click", () => {
+    modelSay(null, false);
+    askToDelete(true);
+  });
+  $("delete-cancel").addEventListener("click", () => {
+    askToDelete(false);
+    $("delete-model").focus();
+  });
+  $("delete-ask").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") $("delete-cancel").click();
+  });
+  $("delete-confirm").addEventListener("click", () => void deleteModel());
 }
 
 function showUpdateStatus(s: UpdateStatus): void {
@@ -336,29 +397,23 @@ async function showAbout(): Promise<void> {
 
 function showProgress(p: Progress): void {
   const bar = $<HTMLProgressElement>("bar");
-  const status = $("model-status");
   const busy = p.state === "running" || p.state === "verifying";
   bar.hidden = !busy;
-  status.hidden = false;
-  status.classList.toggle("error", p.state === "error");
   if (p.total > 0) {
     bar.max = p.total;
     bar.value = p.downloaded;
   }
-  $<HTMLButtonElement>("redownload").hidden = busy;
+  $("download").hidden = busy;
+  if (busy) $("delete-model").hidden = true;
   $("pause").hidden = p.state !== "running";
   const amounts = { done: formatBytes(p.downloaded), total: formatBytes(p.total) };
-  if (p.state === "running") status.textContent = t("first_run.progress", amounts);
-  else if (p.state === "verifying") status.textContent = t("first_run.verifying");
-  else if (p.state === "paused") {
-    status.textContent = t("first_run.paused", amounts);
-    $("redownload").textContent = t("first_run.resume");
-  } else if (p.state === "error") status.textContent = t("first_run.error", { message: p.message ?? "" });
-  else {
-    status.textContent = t("first_run.model_ready");
-    $("redownload").textContent = t("settings.redownload");
-    void showModel();
-  }
+  if (p.state === "running") modelSay(t("first_run.progress", amounts), false);
+  else if (p.state === "verifying") modelSay(t("first_run.verifying"), false);
+  else if (p.state === "paused") modelSay(t("first_run.paused", amounts), false);
+  else if (p.state === "error") modelSay(t("first_run.error", { message: p.message ?? "" }), true);
+  else modelSay(t("first_run.model_ready"), false);
+  // Which button comes next depends on what is on the disk now.
+  if (!busy) void showModel();
 }
 
 async function main(): Promise<void> {
@@ -392,7 +447,7 @@ async function main(): Promise<void> {
   await showAbout();
   showUpdateStatus(await invoke<UpdateStatus>("update_status"));
   // A download may already run: the next event brings its numbers.
-  if ((await showModel()).downloading) $("redownload").hidden = true;
+  await showModel();
   await listen<Progress>("download-progress", showProgress);
   await listen<UpdateStatus>("update-status", showUpdateStatus);
   // The tray menu, the guide and the update window change settings behind this window's back.
@@ -400,13 +455,7 @@ async function main(): Promise<void> {
     current = s;
     show(s);
   });
-  $("redownload").addEventListener("click", () => {
-    invoke("start_download").catch((e) =>
-      showProgress({ downloaded: 0, total: 0, state: "error", message: String(e) }),
-    );
-  });
-  $("pause").addEventListener("click", () => void invoke("pause_download"));
-  $("show-folder").addEventListener("click", () => void invoke("open_model_folder"));
+  wireModel();
   $("show-guide").addEventListener("click", () => void invoke("open_guide"));
   $("check-now").addEventListener("click", () => void invoke("check_for_updates"));
   await document.fonts.load('20px "Jomolhari"', "བོད");

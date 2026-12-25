@@ -58,6 +58,8 @@ mod tests {
         "first_run.title",
         "settings.title",
         "settings.shortcut",
+        "settings.delete_model_busy",
+        "settings.delete_model_failed",
         "update.title",
         "pill.reading",
         "sound.screenshot",

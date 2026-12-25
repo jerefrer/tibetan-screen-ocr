@@ -530,6 +530,10 @@ async function main(): Promise<void> {
     renderShortcut,
   );
   await listen<Progress>("download-progress", onProgress);
+  await listen("model-deleted", () => {
+    model = "none";
+    renderModel();
+  });
   await listen<Capture>("guide-capture", onCapture);
   await listen<Settings>("settings-changed", (s) => {
     settings = s;

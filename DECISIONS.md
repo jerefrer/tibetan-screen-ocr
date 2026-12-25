@@ -535,3 +535,12 @@
 **Revisit if:** A section grows past 720 points, or the window gets a layout that uses more width.
 
 ---
+
+## 2026-12-25 — The model can be deleted from Settings; "Download again" goes
+**Chosen:** User decision: Settings > OCR model has "Delete…" with a question in place, and "Download" when there is no model. The command refuses while a capture or a download runs, stops the engine and waits for it, renames each version before deleting it (Windows refuses the rename while a file is open, and the model then stays whole), and removes what paused downloads left. Models placed by hand are never deleted: the button does not show for them.
+**Alternatives:** "Show in Finder" and deleting by hand, as before. Keep "Download again" beside "Delete…".
+**Why:** The model takes 1.1 GB and stays on the disk when a Mac app goes to the trash. "Download again" only served to repair a damaged file (the download is already checked by SHA-256) or to fetch a newer model, and deleting then downloading does both.
+**Trade-offs:** Nothing in the app says that a newer model exists; before, "Download again" fetched it without saying so either.
+**Revisit if:** BDRC publishes a second model version: the app should then notice it and offer it.
+
+---
