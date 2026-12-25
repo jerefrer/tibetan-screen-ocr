@@ -544,3 +544,12 @@
 **Revisit if:** BDRC publishes a second model version: the app should then notice it and offer it.
 
 ---
+
+## 2026-12-25 — The guide shows the automatic installs
+**Chosen:** User decision: the guide's last step has a second switch, "Install updates automatically", already on as it is in the settings of a new install.
+**Alternatives:** A step of its own (the guide has six on the Mac already); leave it to Settings.
+**Why:** The app replaces and restarts itself without asking: the user should learn it from the app, and be able to refuse, before it happens.
+**Trade-offs:** One more thing to read on the last step. Turned off there, the app still checks for updates and asks before installing.
+**Revisit if:** Users turn it off by mistake and stay on old versions.
+
+---

@@ -17,6 +17,8 @@ interface ModelStatus {
 interface Settings {
   shortcut: string;
   start_at_login: boolean;
+  check_updates: boolean;
+  auto_install: boolean;
   guide_step: Step | null;
   screen_recording_asked: boolean;
   feedback: "notification" | "sound" | "both";
@@ -485,6 +487,11 @@ function move(by: number): void {
   else void closeWindow();
 }
 
+function showSwitches(): void {
+  $<HTMLInputElement>("start-at-login").checked = settings.start_at_login;
+  $<HTMLInputElement>("auto-install").checked = settings.check_updates && settings.auto_install;
+}
+
 /// Save one setting over the app's current ones.
 async function change(part: Partial<Settings>): Promise<void> {
   const next = { ...(await invoke<Settings>("get_settings")), ...part };
@@ -506,6 +513,10 @@ function wire(): void {
       box.checked = settings.start_at_login;
       $("ready-message").textContent = t("settings.save_failed", { message: String(err) });
     });
+  });
+  // On from the start: the guide says so and lets the user refuse. The app turns the checks on with it.
+  $("auto-install").addEventListener("change", (e) => {
+    void invoke("set_auto_install", { on: (e.target as HTMLInputElement).checked });
   });
   // Back from System Settings with nothing seen: offer the restart, after the time of one more question.
   window.addEventListener("focus", () => {
@@ -537,14 +548,14 @@ async function main(): Promise<void> {
   await listen<Capture>("guide-capture", onCapture);
   await listen<Settings>("settings-changed", (s) => {
     settings = s;
-    $<HTMLInputElement>("start-at-login").checked = s.start_at_login;
+    showSwitches();
     shortcut.show();
     renderShortcut();
   });
   const status = await invoke<ModelStatus>("model_status");
   model = status.bytes > 0 ? "done" : status.downloading ? "running" : status.partial ? "partial" : "none";
   if (isMac) permitted = await invoke<boolean>("screen_recording_status");
-  $<HTMLInputElement>("start-at-login").checked = settings.start_at_login;
+  showSwitches();
   const situation = {
     saved: settings.guide_step,
     asksPermission: isMac,
