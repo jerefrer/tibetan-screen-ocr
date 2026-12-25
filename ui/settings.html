@@ -28,12 +28,12 @@
     </div>
 
     <div class="group" id="app-icon-group" hidden>
-      <div class="row"><svg class="row-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M8 16.5h8"/></svg><div class="row-text"><label for="app-icon" data-i18n="settings.app_icon"></label></div>
-        <select id="app-icon">
-          <option value="both" data-i18n="settings.app_icon_both"></option>
-          <option value="dock" data-i18n="settings.app_icon_dock"></option>
-          <option value="menu_bar" data-i18n="settings.app_icon_menu_bar"></option>
-        </select>
+      <div class="row"><svg class="row-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M8 16.5h8"/></svg><div class="row-text"><span id="app-icon-label" data-i18n="settings.app_icon"></span></div>
+        <div class="segments" role="radiogroup" aria-labelledby="app-icon-label">
+          <label><input type="radio" name="app-icon" id="app-icon-dock" value="dock"><span data-i18n="settings.app_icon_dock"></span></label>
+          <label><input type="radio" name="app-icon" id="app-icon-menu_bar" value="menu_bar"><span data-i18n="settings.app_icon_menu_bar"></span></label>
+          <label><input type="radio" name="app-icon" id="app-icon-both" value="both"><span data-i18n="settings.app_icon_both"></span></label>
+        </div>
       </div>
     </div>
 
@@ -60,7 +60,7 @@
   <section class="pane" id="pane-capture" aria-labelledby="h-capture" hidden>
     <header data-tauri-drag-region><span class="tile tile-capture"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></span><h1 id="h-capture" data-tauri-drag-region data-i18n="settings.section_capture"></h1></header>
 
-    <div class="preview">
+    <div class="preview side">
       <div class="scene"><div class="leaf"><p id="preview-leaf" class="tib" lang="bo"></p><i class="corners"></i></div></div>
       <div class="paste"><span class="help" data-i18n="settings.preview_paste"></span><div id="preview-paste"></div></div>
     </div>

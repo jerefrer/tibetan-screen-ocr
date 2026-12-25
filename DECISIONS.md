@@ -526,3 +526,12 @@
 **Revisit if:** The model is trained on tight crops.
 
 ---
+
+## 2026-12-25 — Settings: a taller window whose height the user can change
+**Chosen:** User decision: the window opens 720 points tall instead of 590, less on a small screen (what is free, minus 60), and can be dragged taller or shorter, not wider. The page keeps the height in its own storage and restores it before the window shows. The Capture preview puts the page and the pasted text side by side, and "Show the app in" is three buttons side by side instead of a list.
+**Alternatives:** Only taller, or only adjustable. Tauri's window-state plugin (a dependency for one number). A free width: the pages are drawn for 780 points and would only gain empty space. Three pictures for the app icon, like the theme (about 60 points more on the longest page).
+**Why:** The last setting of Capture was out of sight at 590. At 720 every section shows whole, except Feedback with the Mac's own sounds (919) and an open licence.
+**Trade-offs:** Sections with few settings leave more empty space at the bottom.
+**Revisit if:** A section grows past 720 points, or the window gets a layout that uses more width.
+
+---

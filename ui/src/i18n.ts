@@ -17,6 +17,7 @@ export interface TauriGlobal {
       show(): Promise<void>;
       setFocus(): Promise<void>;
       setSize(size: unknown): Promise<void>;
+      center(): Promise<void>;
       innerSize(): Promise<{ height: number }>;
       scaleFactor(): Promise<number>;
     };
@@ -66,6 +67,9 @@ export async function fitWindowToPage(width: number, height: number): Promise<vo
   const { covered } = await contentAndCovered();
   await resizeWindow(width, height + covered);
 }
+
+/// Put this window back in the middle of its screen.
+export const centerWindow = (): Promise<void> => window.__TAURI__.window.getCurrentWindow().center();
 
 let strings: Record<string, string> = {};
 

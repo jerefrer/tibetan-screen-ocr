@@ -1,5 +1,6 @@
 import { SAMPLE, lockup } from "./brand";
-import { formatBytes, invoke, invokeRaw, isMac, listen, loadLocale, revealWindow, t } from "./i18n";
+import { WIDTH, openingHeight } from "./height";
+import { centerWindow, fitWindowToPage, formatBytes, invoke, invokeRaw, isMac, listen, loadLocale, revealWindow, t } from "./i18n";
 import { ShortcutField } from "./shortcut";
 
 interface Settings {
@@ -175,7 +176,7 @@ function show(s: Settings): void {
   shortcut.show();
   showPreview(s);
   $<HTMLInputElement>(`theme-${s.theme}`).checked = true;
-  $<HTMLSelectElement>("app-icon").value = s.app_icon;
+  $<HTMLInputElement>(`app-icon-${s.app_icon}`).checked = true;
   $<HTMLSelectElement>("idle").value = s.idle_minutes === null ? "never" : String(s.idle_minutes);
   $<HTMLInputElement>(s.wylie ? "format-wylie" : "format-unicode").checked = true;
   // "Keep line breaks" is the opposite of joining lines.
@@ -226,9 +227,9 @@ function wireControls(): void {
     });
   }
   $("app-icon-group").hidden = !isMac;
-  $("app-icon").addEventListener("change", (e) => {
-    void save({ ...current, app_icon: (e.target as HTMLSelectElement).value as Settings["app_icon"] });
-  });
+  for (const app_icon of ["dock", "menu_bar", "both"] as const) {
+    $(`app-icon-${app_icon}`).addEventListener("change", () => void save({ ...current, app_icon }));
+  }
   for (const theme of ["system", "light", "dark"] as const) {
     $(`theme-${theme}`).addEventListener("change", () => void save({ ...current, theme }));
   }
@@ -288,6 +289,19 @@ function wireNav(): void {
     b.addEventListener("click", () => showPane(b.dataset.pane ?? "general"));
   });
   showPane(localStorage.getItem("settings-pane") ?? "general");
+}
+
+/// Give the window its height before it is shown, then keep the one the user drags it to.
+async function restoreHeight(): Promise<void> {
+  const height = openingHeight(localStorage.getItem("settings-height"), screen.availHeight);
+  await fitWindowToPage(WIDTH, height);
+  await centerWindow();
+  let dragged = false;
+  window.addEventListener("resize", () => {
+    // Our own resize ends here too: a height cut down to a small screen is not the user's choice.
+    dragged ||= Math.abs(window.innerHeight - height) > 1;
+    if (dragged) localStorage.setItem("settings-height", String(window.innerHeight));
+  });
 }
 
 async function showModel(): Promise<ModelStatus> {
@@ -396,6 +410,8 @@ async function main(): Promise<void> {
   $("show-guide").addEventListener("click", () => void invoke("open_guide"));
   $("check-now").addEventListener("click", () => void invoke("check_for_updates"));
   await document.fonts.load('20px "Jomolhari"', "བོད");
+  // A window of the wrong height is better than none.
+  await restoreHeight().catch((e) => console.error("cannot restore the window's height", e));
   await revealWindow();
 }
 

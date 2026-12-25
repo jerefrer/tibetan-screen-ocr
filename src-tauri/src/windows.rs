@@ -1,5 +1,5 @@
-//! The three windows: welcome guide, settings (which holds "About"), software update. Fixed size, one of
-//! each, focused when already open.
+//! The three windows: welcome guide, settings (which holds "About"), software update. One of each,
+//! focused when already open. Fixed size, except that settings can be made taller or shorter.
 //!
 //! A window is built hidden, and the page shows it once its content is drawn (`revealWindow` in
 //! `ui/src/i18n.ts`), so an empty window is never seen. The pages follow the window's theme, which is the
@@ -44,16 +44,21 @@ impl Window {
     }
 
     /// Inner size in points. The guide fits every step without scrolling and stays under 640 points, what a
-    /// 1280x720 screen leaves; settings scrolls its longer sections, and update its release notes (it
-    /// shrinks to fit when it has none: `fitWindow` in update.ts).
+    /// 1280x720 screen leaves. The page of settings sets its height again, from the user's own and the
+    /// screen's (`restoreHeight` in settings.ts). Update scrolls its release notes (it shrinks to fit when
+    /// it has none: `fitWindow` in update.ts).
     fn size(self) -> (f64, f64) {
         match self {
             Window::FirstRun => (780.0, 590.0),
-            Window::Settings => (780.0, 590.0),
+            Window::Settings => (780.0, 720.0),
             Window::Update => (520.0, 440.0),
         }
     }
 }
+
+/// The heights the settings window can be dragged between; its width stays the same. The lower one is
+/// `MIN_HEIGHT` in height.ts, the upper one is beyond any screen.
+const SETTINGS_HEIGHTS: (f64, f64) = (480.0, 10_000.0);
 
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
     match theme {
@@ -94,6 +99,13 @@ pub fn open(app: &AppHandle, which: Window) {
             .visible(false)
             .theme(window_theme(theme))
             .focused(true);
+        let builder = match which {
+            Window::Settings => builder
+                .resizable(true)
+                .min_inner_size(width, SETTINGS_HEIGHTS.0)
+                .max_inner_size(width, SETTINGS_HEIGHTS.1),
+            _ => builder,
+        };
         // No title bar: the traffic lights sit over the sidebar, or over the guide's picture.
         #[cfg(target_os = "macos")]
         let builder = match which {
@@ -168,7 +180,7 @@ fn show_if_page_never_does(app: &AppHandle, which: Window) {
     });
 }
 
-/// Hide the minimise and zoom buttons, which a fixed-size window greys out: System Settings and the
+/// Hide the minimise and zoom buttons, which are greyed out in these windows: System Settings and the
 /// usual software-update window show only the close button that works.
 #[cfg(target_os = "macos")]
 fn hide_unused_window_buttons(w: &tauri::WebviewWindow) {

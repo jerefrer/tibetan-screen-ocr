@@ -26,6 +26,7 @@
   --ok-ink: #ffffff;
   --error: #b3261e;
   --focus: #c98a17;
+  --chevrons: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='%236e5d57' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5l3-3 3 3M3 9l3 3 3-3'/%3E%3C/svg%3E");
   --scene: linear-gradient(#8b1e2b, #4c1218);
   --gold: #e5a832;
   --gold-soft: #f3c76b;
@@ -59,6 +60,7 @@
     --ok-ink: #14301b;
     --error: #ff9d92;
     --focus: #f3c76b;
+    --chevrons: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='%23b7a69e' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5l3-3 3 3M3 9l3 3 3-3'/%3E%3C/svg%3E");
     --scene: linear-gradient(#6f1721, #341010);
   }
 }
@@ -103,7 +105,19 @@ button.quiet { border-color: transparent; background: none; color: var(--muted);
 button.quiet:hover:not(:disabled) { border-color: transparent; color: var(--text); }
 .buttons { display: flex; gap: 8px; }
 
-select { max-width: 220px; padding: 5px 8px; border: 1px solid var(--edge); border-radius: 7px; background: var(--control); }
+/* Drawn here: the system's own list ignores the padding and comes out lower than the buttons. */
+select {
+  flex: none;
+  min-width: 150px;
+  max-width: 220px;
+  padding: 5px 30px 5px 13px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--chevrons) right 9px center / 12px no-repeat var(--control);
+  -webkit-appearance: none;
+  appearance: none;
+}
+select:hover { border-color: var(--muted); }
 
 /* A switch built on a real checkbox, which stays focusable and keeps its id and `checked`. */
 .switch { position: relative; flex: none; display: inline-block; width: 38px; height: 23px; }
@@ -125,6 +139,15 @@ select { max-width: 220px; padding: 5px 8px; border: 1px solid var(--edge); bord
 .switch input:checked + span::before { transform: translateX(15px); }
 .switch input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
 .switch input:disabled + span { opacity: 0.5; }
+
+/* A few short choices side by side, built on real radio buttons. */
+.segments { flex: none; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--edge); border-radius: 9px; background: var(--bg); }
+.segments label { position: relative; display: block; }
+.segments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.segments span { display: block; padding: 4px 14px; border-radius: 6px; white-space: nowrap; }
+.segments label:hover span { background: var(--line); }
+.segments input:checked + span { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.segments input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .keycaps { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; }
 .keycaps.recording { color: var(--accent); font-weight: 600; }
@@ -363,6 +386,11 @@ label.row:has(input:disabled) { cursor: default; }
 .paste div { white-space: pre-line; overflow-wrap: anywhere; }
 .paste .tib { font-size: 19px; line-height: 1.65; }
 .paste .wylie { margin-top: 4px; font-size: 15px; line-height: 1.75; }
+/* The page on the left, what it becomes on the right. */
+.preview.side { display: grid; grid-template-columns: auto 1fr; }
+.preview.side .paste { min-width: 0; align-content: center; }
+/* Small enough that a line of the page stays one line here. */
+.preview.side .wylie { font-size: 13.5px; }
 .banner { display: flex; align-items: center; gap: 11px; width: 350px; padding: 10px 14px; border-radius: 14px; background: #fbf8f5; color: #231714; box-shadow: var(--shade); transition: opacity 0.2s; }
 .banner.off { opacity: 0.3; }
 .banner img { width: 34px; height: 34px; }
