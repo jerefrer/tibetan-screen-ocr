@@ -419,6 +419,15 @@
 
 ---
 
+## 2026-12-18 — Release platforms build side by side; one last job writes the updater feed
+**Chosen:** User decision: the release workflow creates the draft first, builds macOS, Windows and Linux in parallel with tauri-action's feed turned off (`uploadUpdaterJson: false`), then a last job writes `latest.json` once with `scripts/make-updater-feed.py`, which reproduces tauri-action v1's keys (`<os>-<arch>` and `<os>-<arch>-<bundle>`, a universal Mac archive serving both architectures), signatures, API asset URLs and notes.
+**Alternatives:** Keep the jobs one after another (0.4.0: Mac, then Windows, then Linux, about an hour); run them in parallel and let each job update the feed.
+**Why:** tauri-action updates `latest.json` by reading, extending and re-uploading it, so two jobs at once can drop one side's entries, and an Intel Mac, a PC or a Linux AppImage would then never see the update. Writing it once at the end removes the race and saves the 20–30 minutes the jobs spent waiting for one another. The script's output was checked against the feed tauri-action wrote for v0.4.0: same keys, signatures, URLs and notes.
+**Trade-offs:** A copy of tauri-action's feed logic to keep in step: a new bundle kind (an MSI, an RPM) or a change of key format upstream needs the script updated.
+**Revisit if:** tauri-action gains a feed-only mode, or the bundles or the updater plugin's key format change.
+
+---
+
 ## 2026-12-25 — An official BDRC app
 **Chosen:** User decision, agreed by BDRC's CTO (Élie Roux): the app is presented as BDRC's. The welcome guide and About show the knot of BDRC's logo and "by the Buddhist Digital Resource Center", and "unofficial" is gone from the app and the README. The app icon and the bundle identifier stay as they are.
 **Alternatives:** Stay an unofficial tool that credits BDRC; replace the icon with BDRC's logo.

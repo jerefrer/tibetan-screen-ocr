@@ -56,6 +56,9 @@ jobs:
       - name: Test the bench scorer
         run: python3 -m unittest bench/test_score.py
 
+      - name: Test the updater feed writer
+        run: python3 -m unittest scripts/test_make_updater_feed.py
+
   # Windows x86_64: the app must build, lint clean and pass its tests there too.
   windows:
     runs-on: windows-latest
