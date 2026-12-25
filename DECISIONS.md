@@ -553,3 +553,12 @@
 **Revisit if:** Users turn it off by mistake and stay on old versions.
 
 ---
+
+## 2026-12-26 — An answer that cannot be true is checked, and read again
+**Chosen:** `read_image` (`reading.rs`, used by the app and the command line) doubts an answer with more lines than the image's ink, the same sign eight times in a row, or the same words twice and nothing else. It then erases the letters that touch the sides, up to a whole line height wide, and reads again. The second answer is kept only when it raises no doubt itself; otherwise the first stays, without its lines of mere signs. Ink lines are counted without the bands that only hold vowel signs (`text_lines`), so that a repeated line is recognised in short selections too.
+**Alternatives:** A higher limit for the pieces erased before the first reading: a narrow letter that is whole (0.4 line) is no wider than the pieces that cause loops (0.26 to 0.45 line), and earlier measures showed whole letters lost. Cutting the answer down to the number of ink lines: two lines that touch count as one, and a true line would go.
+**Why:** Jérémy's capture of two syllables, cut in the next letter, gave 181 characters of signs. On the guide's page, 15 of 740 selections cut in that letter looped; all 15 now give the right two syllables.
+**Trade-offs:** A doubtful answer costs a second reading. A cut letter may still be misread as another letter: only impossible answers are caught.
+**Revisit if:** The model is trained on tight crops, or true texts often raise a doubt (`reread` in the command line's JSON tells).
+
+---

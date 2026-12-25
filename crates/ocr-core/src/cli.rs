@@ -7,12 +7,14 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use image::DynamicImage;
 use serde::Serialize;
 
-use crate::engine::{Engine, EngineConfig, EngineError, ModelFiles, kill_live_servers, locate_server};
+use crate::engine::{Engine, EngineConfig, ModelFiles, kill_live_servers, locate_server};
 use crate::models::{APP_DIR, models_root, resolve_model_dir};
-use crate::preprocess::{PrepInfo, encode_png, prepare_bands};
-use crate::text::{OutputOptions, clean_strips, format_output, without_repeated_line};
+use crate::preprocess::PrepInfo;
+use crate::reading::read_image;
+use crate::text::{OutputOptions, format_output};
 
 #[derive(Parser)]
 #[command(name = "tibetan-screen-ocr", version, about = "Local OCR for Tibetan text in images")]
@@ -58,9 +60,6 @@ enum Format {
     Json,
 }
 
-/// One PNG per encoder strip with its number of ink lines, and the first strip's preprocessing report.
-type Prepared = (Vec<(Vec<u8>, usize)>, PrepInfo);
-
 #[derive(Serialize)]
 struct FileResult {
     path: String,
@@ -69,6 +68,8 @@ struct FileResult {
     error: Option<String>,
     seconds: f64,
     prep: Option<PrepInfo>,
+    /// Whether the first answer could not be true, and the image was read again.
+    reread: bool,
 }
 
 #[derive(Serialize)]
@@ -139,21 +140,16 @@ fn ocr(args: OcrArgs) -> ExitCode {
         wylie: args.wylie,
         join_lines: args.join_lines,
     };
-    // Decode and preprocess everything first: the engine starts only if there is something to read.
-    let prepared: Vec<Result<Prepared, String>> = args
+    // Decode everything first: the engine starts only if there is something to read.
+    let decoded: Vec<Result<DynamicImage, String>> = args
         .images
         .iter()
-        .map(|p| {
-            let img = image::open(p).map_err(|e| e.to_string())?;
-            let bands = prepare_bands(&img);
-            let info = bands[0].1.clone();
-            Ok((bands.iter().map(|(out, i)| (encode_png(out), i.lines)).collect(), info))
-        })
+        .map(|p| image::open(p).map_err(|e| e.to_string()))
         .collect();
 
     let mut engine = None;
     let mut load_seconds = 0.0;
-    if prepared.iter().any(Result::is_ok) {
+    if decoded.iter().any(Result::is_ok) {
         let started = Instant::now();
         match start_engine(&args) {
             Ok(e) => engine = Some(e),
@@ -169,7 +165,7 @@ fn ocr(args: OcrArgs) -> ExitCode {
     let mut printed_blocks = 0;
     let mut results = Vec::new();
     let stdout = std::io::stdout();
-    for (path, prep) in args.images.iter().zip(prepared) {
+    for (path, img) in args.images.iter().zip(decoded) {
         let started = Instant::now();
         let mut result = FileResult {
             path: path.display().to_string(),
@@ -178,21 +174,18 @@ fn ocr(args: OcrArgs) -> ExitCode {
             error: None,
             seconds: 0.0,
             prep: None,
+            reread: false,
         };
-        match prep {
+        match img {
             Err(e) => result.error = Some(e),
-            Ok((pngs, info)) => {
-                result.prep = Some(info);
+            Ok(img) => {
                 let engine = engine.as_mut().expect("engine started when an image decoded");
-                let read: Result<Vec<String>, EngineError> = pngs
-                    .iter()
-                    .map(|(png, lines)| {
-                        let raw = engine.ocr_png(png)?;
-                        Ok(without_repeated_line(&raw, *lines).to_owned())
-                    })
-                    .collect();
-                match read {
-                    Ok(raws) => result.text = clean_strips(&raws).map(|t| format_output(&t, opts)),
+                match read_image(&img, &mut |png| engine.ocr_png(png)) {
+                    Ok(reading) => {
+                        result.text = reading.text.map(|t| format_output(&t, opts));
+                        result.prep = Some(reading.info);
+                        result.reread = reading.reread;
+                    }
                     Err(e) => result.error = Some(format!("{e} (server log: {})", log_path().display())),
                 }
             }

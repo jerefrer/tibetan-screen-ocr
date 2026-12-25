@@ -1,7 +1,7 @@
 //! The capture-to-clipboard flow, free of Tauri types so it can be tested with fakes.
 
-use ocr_core::preprocess::{encode_png, prepare_bands};
-use ocr_core::text::{OutputOptions, clean_strips, format_output, without_repeated_line};
+use ocr_core::reading::read_image;
+use ocr_core::text::{OutputOptions, format_output};
 
 #[derive(Debug, PartialEq)]
 pub enum CaptureOutcome {
@@ -36,14 +36,11 @@ pub fn run_capture(fx: Effects, opts: OutputOptions) -> CaptureOutcome {
         Ok(img) => img,
         Err(e) => return failed(e.to_string()),
     };
-    let mut raws = Vec::new();
-    for (band, info) in prepare_bands(&img) {
-        match (fx.ocr)(&encode_png(&band)) {
-            Ok(raw) => raws.push(without_repeated_line(&raw, info.lines).to_owned()),
-            Err(message) => return failed(message),
-        }
-    }
-    let Some(text) = clean_strips(&raws) else {
+    let reading = match read_image(&img, fx.ocr) {
+        Ok(reading) => reading,
+        Err(message) => return failed(message),
+    };
+    let Some(text) = reading.text else {
         return CaptureOutcome::NoText;
     };
     let text = format_output(&text, opts);

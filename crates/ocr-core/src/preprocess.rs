@@ -27,6 +27,8 @@ pub struct PrepInfo {
     pub inverted: bool,
     pub line_px: f64,
     pub lines: usize,
+    /// `lines` without the bands that only hold the vowel signs of the line under them.
+    pub text_lines: usize,
     /// Unrounded upscale factor (1.0 when the image was left as is).
     pub scale: f64,
     /// Whether the image was cropped to its ink to stay within the encoder's pixel limit.
@@ -77,6 +79,22 @@ pub fn line_heights(gray: &GrayImage) -> Vec<u32> {
     let Some(&tallest) = runs.iter().max() else { return runs };
     runs.retain(|&h| h as f64 >= 0.4 * tallest as f64);
     runs
+}
+
+/// How many lines of text the ink holds. The bands of [`line_heights`], except that a low band just above a
+/// higher one holds the vowel signs of that line: a short selection may have nothing between the two.
+fn count_text_lines(gray: &GrayImage) -> usize {
+    let mut runs = row_runs(gray);
+    let tallest = runs.iter().map(|(s, e)| e - s).max().unwrap_or(0) as f64;
+    runs.retain(|(s, e)| e - s >= 3 && (e - s) as f64 >= 0.4 * tallest);
+    let vowels = runs
+        .windows(2)
+        .filter(|w| {
+            let (upper, gap, lower) = (w[0].1 - w[0].0, w[1].0 - w[0].1, w[1].1 - w[1].0);
+            (upper as f64) < 0.7 * lower as f64 && (gap as f64) < 0.25 * lower as f64
+        })
+        .count();
+    runs.len() - vowels
 }
 
 /// Pillow's `L` conversion, so measurements match the reference exactly.
@@ -203,6 +221,7 @@ pub fn prepare(img: &DynamicImage) -> (RgbImage, PrepInfo) {
             capped = true;
         }
     }
+    let text_lines = count_text_lines(&gray);
     if scale > 1.05 || capped {
         // Rounding as Python does keeps parity with prep.py; a capped size rounds down to stay under the limit.
         let size = |v: u32| {
@@ -217,6 +236,7 @@ pub fn prepare(img: &DynamicImage) -> (RgbImage, PrepInfo) {
             inverted,
             line_px,
             lines,
+            text_lines,
             scale,
             cropped,
             bands: 1,
@@ -231,7 +251,7 @@ const MARGIN_LINES: f64 = 1.0;
 const TIGHT_LINES: f64 = 0.25;
 /// Widest piece of a letter, as a share of the line height, erased where a side of the capture cuts it. The
 /// narrowest letters measure about 0.4 and are read well when they are nearly whole: they must stay.
-const CUT_LETTER_LINES: f64 = 0.25;
+pub const CUT_LETTER_LINES: f64 = 0.25;
 
 /// Colour of the page: the median of the border pixels, channel by channel.
 fn page_colour(rgb: &RgbImage) -> Rgb<u8> {
@@ -290,13 +310,13 @@ fn erase_cut_letters(rgb: &mut RgbImage, gray: &GrayImage, max_width: u32, page:
     }
 }
 
-/// [`erase_cut_letters`] for a whole capture, dark text on a light page.
-fn without_cut_letters(mut rgb: RgbImage) -> RgbImage {
+/// [`erase_cut_letters`] for a whole capture, dark text on a light page: pieces up to `cut_lines` line heights.
+fn without_cut_letters(mut rgb: RgbImage, cut_lines: f64) -> RgbImage {
     let gray = pil_gray(&rgb);
     if ink_bounds(&gray, 0).is_some() {
         let (line_px, _) = measure(&gray);
         let page = page_colour(&rgb);
-        erase_cut_letters(&mut rgb, &gray, (line_px * CUT_LETTER_LINES) as u32, page);
+        erase_cut_letters(&mut rgb, &gray, (line_px * cut_lines) as u32, page);
     }
     rgb
 }
@@ -375,6 +395,11 @@ pub fn split_bands(gray: &GrayImage, scale: f64) -> Vec<(u32, u32)> {
 /// its ink, comes back as several strips cut between text lines, top to bottom. Callers join the
 /// strips' texts with a newline. Anything that fits yields the single image `prepare` returns.
 pub fn prepare_bands(img: &DynamicImage) -> Vec<(RgbImage, PrepInfo)> {
+    prepare_bands_cutting(img, CUT_LETTER_LINES)
+}
+
+/// [`prepare_bands`] with the widest piece of a letter to erase at the sides, as a share of the line height.
+pub fn prepare_bands_cutting(img: &DynamicImage, cut_lines: f64) -> Vec<(RgbImage, PrepInfo)> {
     let mut rgb = to_rgb(img);
     let gray = pil_gray(&rgb);
     let pixels = gray.as_raw().len().max(1) as f64;
@@ -382,7 +407,7 @@ pub fn prepare_bands(img: &DynamicImage) -> Vec<(RgbImage, PrepInfo)> {
     if inverted {
         image::imageops::invert(&mut rgb);
     }
-    let mut rgb = without_cut_letters(rgb);
+    let mut rgb = without_cut_letters(rgb, cut_lines);
     let mut gray = pil_gray(&rgb);
     // From here the page is dark on light: every image is prepared from it, and reported as it came.
     let prepare_one = |rgb: &RgbImage| {
@@ -762,9 +787,28 @@ mod tests {
     }
 
     #[test]
+    fn should_count_a_floating_vowel_with_its_line() {
+        // Rows of ink, each `(top, bottom)`, in an image 100 pixels high.
+        let page = |bands: &[(u32, u32)]| {
+            GrayImage::from_fn(60, 100, |x, y| {
+                let ink = (10..50).contains(&x) && bands.iter().any(|&(top, bottom)| (top..bottom).contains(&y));
+                Luma([if ink { 0 } else { 255 }])
+            })
+        };
+        assert_eq!(count_text_lines(&page(&[(10, 24), (28, 52)])), 1);
+        assert_eq!(count_text_lines(&page(&[(10, 34), (46, 70)])), 2, "two lines of text");
+        assert_eq!(
+            count_text_lines(&page(&[(10, 24), (40, 64)])),
+            2,
+            "a small line well above"
+        );
+        assert_eq!(count_text_lines(&page(&[])), 0);
+    }
+
+    #[test]
     fn should_erase_a_letter_cut_by_a_side() {
         // The capture ends 8 px into the fourth letter.
-        let img = without_cut_letters(letters_from(30, 128).to_rgb8());
+        let img = without_cut_letters(letters_from(30, 128).to_rgb8(), CUT_LETTER_LINES);
         assert_eq!(ink_columns(&img), (30, 80, 128));
     }
 
@@ -772,7 +816,7 @@ mod tests {
     fn should_keep_a_letter_the_side_only_grazes() {
         // The capture ends 16 px into the fourth letter, which is 20 px wide.
         let img = letters_from(30, 136).to_rgb8();
-        assert_eq!(without_cut_letters(img.clone()), img);
+        assert_eq!(without_cut_letters(img.clone(), CUT_LETTER_LINES), img);
     }
 
     #[test]
@@ -785,7 +829,7 @@ mod tests {
                 Rgb([255; 3])
             }
         });
-        assert_eq!(without_cut_letters(block.clone()), block);
+        assert_eq!(without_cut_letters(block.clone(), CUT_LETTER_LINES), block);
     }
 
     #[test]
