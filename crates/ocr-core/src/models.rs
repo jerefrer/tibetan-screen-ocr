@@ -17,7 +17,12 @@ use crate::engine::ModelFiles;
 
 pub const DEFAULT_MANIFEST_URL: &str = "https://huggingface.co/frerejeremy/tibetan-ocr-GGUF/resolve/main/manifest.json";
 
-const APP_DIR: &str = "tibetan-screen-ocr";
+/// The app's folder in the OS's data and cache folders. A trial build sets `TSO_APP_DIR` when compiling, to
+/// live beside the installed app without sharing its model and log.
+pub(crate) const APP_DIR: &str = match option_env!("TSO_APP_DIR") {
+    Some(dir) => dir,
+    None => "tibetan-screen-ocr",
+};
 const ACTIVE_FILE: &str = "active.json";
 const MANIFEST_FILE: &str = "manifest.json";
 

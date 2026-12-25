@@ -10,11 +10,9 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
 use crate::engine::{Engine, EngineConfig, EngineError, ModelFiles, kill_live_servers, locate_server};
-use crate::models::{models_root, resolve_model_dir};
+use crate::models::{APP_DIR, models_root, resolve_model_dir};
 use crate::preprocess::{PrepInfo, encode_png, prepare_bands};
 use crate::text::{OutputOptions, clean_strips, format_output, without_repeated_line};
-
-const APP_DIR: &str = "tibetan-screen-ocr";
 
 #[derive(Parser)]
 #[command(name = "tibetan-screen-ocr", version, about = "Local OCR for Tibetan text in images")]
