@@ -1,27 +1,28 @@
-//! The four windows: first run, settings, about, software update. Fixed size, one of each, focused when already open.
+//! The three windows: welcome guide, settings (which holds "About"), software update. Fixed size, one of
+//! each, focused when already open.
 //!
-//! A window is built hidden and in the light theme (the pages have no dark theme), and the page shows it
-//! once its content is drawn (`revealWindow` in `ui/src/i18n.ts`). Otherwise macOS paints an empty window
-//! in the system's dark appearance first and the page replaces it a moment later.
+//! A window is built hidden, and the page shows it once its content is drawn (`revealWindow` in
+//! `ui/src/i18n.ts`), so an empty window is never seen. The pages follow the window's theme, which is the
+//! system's unless the settings say otherwise.
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
+use crate::app::AppState;
 use crate::locale::t;
+use crate::settings::Theme;
 
 #[derive(Clone, Copy)]
 pub enum Window {
     FirstRun,
     Settings,
-    About,
     Update,
 }
 
 impl Window {
-    fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Window::FirstRun => "first-run",
             Window::Settings => "settings",
-            Window::About => "about",
             Window::Update => "update",
         }
     }
@@ -30,7 +31,6 @@ impl Window {
         match self {
             Window::FirstRun => "first-run.html",
             Window::Settings => "settings.html",
-            Window::About => "about.html",
             Window::Update => "update.html",
         }
     }
@@ -39,21 +39,34 @@ impl Window {
         match self {
             Window::FirstRun => t("first_run.title"),
             Window::Settings => t("settings.title"),
-            Window::About => t("about.title"),
             Window::Update => t("update.title"),
         }
     }
 
-    /// Inner size in points. Settings and first run fit their content without scrolling at the default
-    /// text size (checked with a download in progress); about scrolls only with both licences open, and
-    /// update scrolls its release notes (and shrinks to fit when it has none: `fitWindow` in update.ts).
+    /// Inner size in points. The guide fits every step without scrolling and stays under 640 points, what a
+    /// 1280x720 screen leaves; settings scrolls its longer sections, and update its release notes (it
+    /// shrinks to fit when it has none: `fitWindow` in update.ts).
     fn size(self) -> (f64, f64) {
         match self {
-            Window::FirstRun => (520.0, 560.0),
-            Window::Settings => (760.0, 600.0),
-            Window::About => (460.0, 600.0),
+            Window::FirstRun => (780.0, 590.0),
+            Window::Settings => (780.0, 590.0),
             Window::Update => (520.0, 440.0),
         }
+    }
+}
+
+fn window_theme(theme: Theme) -> Option<tauri::Theme> {
+    match theme {
+        Theme::System => None,
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Dark => Some(tauri::Theme::Dark),
+    }
+}
+
+/// Give the open windows the chosen theme; later ones are built with it.
+pub fn apply_theme(app: &AppHandle, theme: Theme) {
+    for w in app.webview_windows().values() {
+        let _ = w.set_theme(window_theme(theme));
     }
 }
 
@@ -67,6 +80,9 @@ pub fn open(app: &AppHandle, which: Window) {
             let _ = w.set_focus();
             return;
         }
+        let theme = handle
+            .try_state::<AppState>()
+            .map_or(Theme::default(), |s| s.settings().theme);
         let (width, height) = which.size();
         let builder = WebviewWindowBuilder::new(&handle, which.label(), WebviewUrl::App(which.page().into()))
             .title(which.title())
@@ -76,12 +92,12 @@ pub fn open(app: &AppHandle, which: Window) {
             .minimizable(false)
             .center()
             .visible(false)
-            .theme(Some(tauri::Theme::Light))
+            .theme(window_theme(theme))
             .focused(true);
-        // Settings looks like System Settings: no title bar, the traffic lights over the sidebar.
+        // No title bar: the traffic lights sit over the sidebar, or over the guide's picture.
         #[cfg(target_os = "macos")]
         let builder = match which {
-            Window::Settings => builder
+            Window::FirstRun | Window::Settings => builder
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
                 .hidden_title(true)
                 .traffic_light_position(tauri::LogicalPosition::new(20.0, 27.0)),
@@ -92,14 +108,42 @@ pub fn open(app: &AppHandle, which: Window) {
             // A tray-only app is not frontmost by itself; without this the window opens behind others.
             Ok(w) => {
                 #[cfg(target_os = "macos")]
-                if matches!(which, Window::Settings | Window::Update) {
-                    hide_unused_window_buttons(&w);
-                }
+                hide_unused_window_buttons(&w);
                 #[cfg(not(target_os = "macos"))]
                 let _ = w;
                 show_if_page_never_does(&handle, which);
             }
             Err(e) => eprintln!("tibetan-screen-ocr: cannot open the {} window: {e}", which.label()),
+        }
+    });
+}
+
+/// Keep the window the user is in on screen while the app leaves the Dock. macOS deactivates the app a
+/// moment after the change, not during it, and other apps' windows then cover this one: bringing it back
+/// at once is too early, so it is done again over the next second.
+#[cfg(target_os = "macos")]
+pub fn keep_in_front(app: &AppHandle, which: Window) {
+    use objc2_app_kit::NSWindow;
+    let handle = app.clone();
+    let _ = std::thread::Builder::new().name("window-front".into()).spawn(move || {
+        for wait_ms in [0, 150, 250, 400] {
+            std::thread::sleep(std::time::Duration::from_millis(wait_ms));
+            let main = handle.clone();
+            let _ = handle.run_on_main_thread(move || {
+                let Some(w) = main.get_webview_window(which.label()) else {
+                    return;
+                };
+                if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
+                    return;
+                }
+                let _ = main.show();
+                if let Ok(ptr) = w.ns_window() {
+                    // SAFETY: `ns_window` is this window's live NSWindow, used here on the main thread.
+                    // In front even when macOS refuses to activate the app again.
+                    unsafe { &*(ptr as *const NSWindow) }.orderFrontRegardless();
+                }
+                let _ = w.set_focus();
+            });
         }
     });
 }

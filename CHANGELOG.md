@@ -4,7 +4,26 @@ Each version's section is its release notes: the release workflow copies it to t
 the app's update window (`scripts/release-notes.sh`). Write it before tagging; a tag without a section
 fails the release. Inside a section, use `###` headings, lists, `**bold**` and `` `code` ``.
 
-## [0.4.0] - 2026-12-18
+## [0.5.0] - 2026-12-25
+
+Tibetan Screen OCR is now an app of the Buddhist Digital Resource Center, with a new look and a guide for the first steps.
+
+### What's new
+
+- **A new look**, in BDRC's crimson and gold, the same on macOS, Windows and Linux.
+- **Light and dark.** The windows follow the system; Settings > General can set one or the other.
+- **A welcome guide.** It installs the model, helps with the Screen Recording permission on the Mac, then gives you a page of Tibetan to try a capture on, and lets you change the shortcut there. On the Mac it also explains the notifications before macOS asks about them. Quit in the middle and it comes back where you left it. Settings > General > "Welcome guide" shows it again.
+- **The guide notices when Screen Recording is allowed.** If macOS wants the app restarted first, it offers a button and comes back to the same step.
+- **An easier shortcut on the Mac** for new installs: Control+Option+Command+T. If you already use the app, your shortcut does not change. On Windows and Linux it is still Ctrl+Alt+Shift+T.
+- **Settings are easier to read**, with a preview of what you will paste and of the notification. About is now a section of Settings, with the log files.
+- **In the Dock too, on the Mac.** New installs show the app in the Dock and the menu bar; Settings > General chooses one, the other or both. If you already use the app, it stays in the menu bar only.
+- **A shorter menu**: capture, settings, updates, quit. The text format, the line breaks and automatic installs are set in Settings.
+
+### Fixed
+
+- Selecting a few words close to the text, or cutting through a letter, could give the text twice, made-up text, or nothing.
+
+## [0.4.1] - 2026-12-25
 
 The app now runs on Windows, and on Linux in a first version.
 
@@ -20,6 +39,11 @@ The app now runs on Windows, and on Linux in a first version.
 
 - The "Reading the text…" pill had a square shadow on older macOS versions; it is round now.
 - The text engine's access key is no longer passed on its command line, where other programs on the computer could read it.
+- On Linux with GNOME (Ubuntu's desktop), cancelling a capture, with Esc or the close button of the screenshot tool, no longer shows a "No screenshot tool was found" error.
+
+## [0.4.0] - 2026-12-18
+
+Built but never released: its changes went out in 0.4.1.
 
 ## [0.3.2] - 2026-12-12
 

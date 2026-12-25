@@ -17,7 +17,9 @@ pub(crate) mod windows;
 #[cfg(target_os = "linux")]
 pub use linux::capture_region;
 #[cfg(target_os = "macos")]
-pub use macos::{capture_region, has_screen_recording, request_screen_recording};
+pub use macos::{
+    PROBE_ARG, capture_region, has_screen_recording, probe, request_screen_recording, settle_direct_access,
+};
 #[cfg(windows)]
 pub use windows::capture_region;
 
@@ -25,6 +27,12 @@ pub use windows::capture_region;
 #[cfg(windows)]
 pub fn has_screen_recording() -> bool {
     true
+}
+
+/// Only macOS asks for direct access.
+#[cfg(not(target_os = "macos"))]
+pub fn settle_direct_access() -> bool {
+    false
 }
 
 /// Windows needs no permission to read the screen.

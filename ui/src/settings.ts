@@ -1,4 +1,6 @@
-import { formatBytes, invoke, invokeRaw, isLinux, listen, loadLocale, prettyShortcut, revealWindow, t } from "./i18n";
+import { SAMPLE, lockup } from "./brand";
+import { formatBytes, invoke, invokeRaw, isMac, listen, loadLocale, revealWindow, t } from "./i18n";
+import { ShortcutField } from "./shortcut";
 
 interface Settings {
   shortcut: string;
@@ -12,6 +14,8 @@ interface Settings {
   feedback: "notification" | "sound" | "both";
   success_sound: string | null;
   failure_sound: string | null;
+  theme: "system" | "light" | "dark";
+  app_icon: "both" | "dock" | "menu_bar";
 }
 interface Sound {
   id: string;
@@ -22,7 +26,12 @@ interface ModelStatus {
   version: string | null;
   bytes: number;
   path: string;
+  downloading: boolean;
 }
+type UpdateStatus =
+  | { state: "idle" | "checking" | "failed" }
+  | { state: "downloading" | "ready"; version: string }
+  | { state: "up-to-date" };
 interface Progress {
   downloaded: number;
   total: number;
@@ -34,12 +43,7 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 
 let current: Settings;
 
-/// How the capture shortcut is set: "app" (the recorder below), "portal" (the desktop picks the keys and
-/// reports them) or "system" (the user binds `capture_command` in the desktop's keyboard settings).
-let support: "app" | "portal" | "system" = "app";
-/// The keys the desktop reports under "portal"; null until it has bound them.
-let portalTrigger: string | null = null;
-
+let shortcut: ShortcutField;
 let sounds: Sound[] = [];
 
 type SoundEvent = "success" | "failure";
@@ -156,34 +160,22 @@ async function removeSound(id: string): Promise<void> {
   }
 }
 
-function showShortcut(s: Settings): void {
-  const field = $<HTMLInputElement>("shortcut");
-  field.hidden = support === "system";
-  field.value =
-    support === "portal" ? (portalTrigger ?? t("settings.shortcut_portal_pending")) : prettyShortcut(s.shortcut);
-}
-
-/// Read how this desktop lets the app have a shortcut and show the matching hint, command and keys. Runs
-/// again when the desktop's answer changes: a refused bind turns "portal" into "system".
-async function refreshShortcut(): Promise<void> {
-  support = await invoke<typeof support>("shortcut_support");
-  portalTrigger = support === "portal" ? await invoke<string | null>("portal_shortcut") : null;
-  const hint = { app: "settings.shortcut_hint", portal: "settings.shortcut_portal_hint", system: "settings.shortcut_system_hint" };
-  $("shortcut-hint").textContent = t(hint[support]);
-  const command = $("shortcut-command");
-  command.hidden = support !== "system";
-  if (support === "system") command.textContent = await invoke<string>("capture_command");
-  if (current) showShortcut(current);
-}
-
-async function setupShortcut(): Promise<void> {
-  // Listening first, so a change between the two reads is not lost.
-  if (isLinux) await listen("portal-trigger", () => void refreshShortcut());
-  await refreshShortcut();
+/// What the current choices would paste, under the text it was read from.
+function showPreview(s: Settings): void {
+  const paste = $("preview-paste");
+  paste.className = s.wylie ? "wylie" : "tib";
+  paste.lang = "bo";
+  // Joined Tibetan lines need no space after the tsheg; Wylie words do.
+  paste.textContent = SAMPLE[s.wylie ? "wylie" : "unicode"].join(s.join_lines ? (s.wylie ? " " : "") : "\n");
+  $("banner").classList.toggle("off", s.feedback === "sound");
+  $("banner-text").textContent = t("notify.copied", { preview: SAMPLE[s.wylie ? "wylie" : "unicode"][0] });
 }
 
 function show(s: Settings): void {
-  showShortcut(s);
+  shortcut.show();
+  showPreview(s);
+  $<HTMLInputElement>(`theme-${s.theme}`).checked = true;
+  $<HTMLSelectElement>("app-icon").value = s.app_icon;
   $<HTMLSelectElement>("idle").value = s.idle_minutes === null ? "never" : String(s.idle_minutes);
   $<HTMLInputElement>(s.wylie ? "format-wylie" : "format-unicode").checked = true;
   // "Keep line breaks" is the opposite of joining lines.
@@ -223,74 +215,6 @@ async function save(next: Settings): Promise<void> {
   show(current);
 }
 
-function acceleratorFrom(e: KeyboardEvent): string | null {
-  const named: Record<string, string> = {
-    Space: "Space",
-    Enter: "Enter",
-    Tab: "Tab",
-    ArrowUp: "Up",
-    ArrowDown: "Down",
-    ArrowLeft: "Left",
-    ArrowRight: "Right",
-    Backspace: "Backspace",
-    Minus: "-",
-    Equal: "=",
-    Comma: ",",
-    Period: ".",
-    Slash: "/",
-    Semicolon: ";",
-    Quote: "'",
-    Backslash: "\\",
-    BracketLeft: "[",
-    BracketRight: "]",
-    Backquote: "`",
-  };
-  let key: string | undefined;
-  if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
-  else if (/^Digit[0-9]$/.test(e.code)) key = e.code.slice(5);
-  else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(e.code)) key = e.code;
-  else key = named[e.code];
-  if (!key) return null;
-  const mods: string[] = [];
-  if (e.metaKey) mods.push("Command");
-  if (e.ctrlKey) mods.push("Control");
-  if (e.altKey) mods.push("Alt");
-  if (e.shiftKey) mods.push("Shift");
-  // A bare key or Shift+key would steal ordinary typing everywhere.
-  if (!mods.some((m) => m !== "Shift")) {
-    say(t("settings.shortcut_needs_modifier"), true);
-    return "";
-  }
-  return [...mods, key].join("+");
-}
-
-function wireShortcut(): void {
-  const field = $<HTMLInputElement>("shortcut");
-  // Under "portal" the field only shows what the desktop reports: there is nothing to record.
-  if (support !== "app") return;
-  field.addEventListener("focus", () => {
-    field.value = t("settings.shortcut_recording");
-    // The live shortcut must not start a capture while the user presses it to record it.
-    void invoke("pause_shortcut");
-  });
-  field.addEventListener("blur", () => {
-    void invoke("resume_shortcut");
-    show(current);
-  });
-  field.addEventListener("keydown", (e) => {
-    e.preventDefault();
-    if (e.key === "Escape") {
-      field.blur();
-      return;
-    }
-    const accel = acceleratorFrom(e);
-    if (accel) {
-      field.blur();
-      void save({ ...current, shortcut: accel });
-    }
-  });
-}
-
 function wireControls(): void {
   $("idle").addEventListener("change", (e) => {
     const v = (e.target as HTMLSelectElement).value;
@@ -300,6 +224,13 @@ function wireControls(): void {
     $(id).addEventListener("change", (e) => {
       void save({ ...current, wylie: (e.target as HTMLInputElement).value === "wylie" });
     });
+  }
+  $("app-icon-group").hidden = !isMac;
+  $("app-icon").addEventListener("change", (e) => {
+    void save({ ...current, app_icon: (e.target as HTMLSelectElement).value as Settings["app_icon"] });
+  });
+  for (const theme of ["system", "light", "dark"] as const) {
+    $(`theme-${theme}`).addEventListener("change", () => void save({ ...current, theme }));
   }
   $("keep-lines").addEventListener("change", (e) => {
     void save({ ...current, join_lines: !(e.target as HTMLInputElement).checked });
@@ -338,7 +269,7 @@ function wireControls(): void {
 
 /// Show one section; the choice is kept for the next time the window opens.
 function showPane(name: string): void {
-  const panes = ["general", "capture", "feedback", "engine", "model"];
+  const panes = ["general", "capture", "feedback", "model", "about"];
   const pane = panes.includes(name) ? name : "general";
   for (const p of panes) $(`pane-${p}`).hidden = p !== pane;
   document.querySelectorAll<HTMLButtonElement>(".nav-item").forEach((b) => {
@@ -347,7 +278,9 @@ function showPane(name: string): void {
     if (on) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   });
-  localStorage.setItem("settings-pane", pane);
+  document.querySelector(".content")!.scrollTop = 0;
+  // About is looked at in passing: the window reopens on the last section that sets something.
+  if (pane !== "about") localStorage.setItem("settings-pane", pane);
 }
 
 function wireNav(): void {
@@ -357,16 +290,34 @@ function wireNav(): void {
   showPane(localStorage.getItem("settings-pane") ?? "general");
 }
 
-async function showModel(): Promise<void> {
+async function showModel(): Promise<ModelStatus> {
   const m = await invoke<ModelStatus>("model_status");
+  const version = m.version ? t("settings.model_version", { version: m.version }) : t("settings.model_manual");
   $("model-version").textContent =
-    m.bytes === 0
-      ? t("settings.model_none")
-      : m.version
-        ? t("settings.model_version", { version: m.version })
-        : t("settings.model_manual");
-  $("model-size").textContent = m.bytes > 0 ? t("settings.model_size", { size: formatBytes(m.bytes) }) : "";
-  $("model-path").textContent = t("settings.model_path", { path: m.path });
+    m.bytes === 0 ? t("settings.model_none") : `${version}, ${t("settings.model_size", { size: formatBytes(m.bytes) })}`;
+  $("model-path").textContent = m.path;
+  return m;
+}
+
+function showUpdateStatus(s: UpdateStatus): void {
+  $("update-state").textContent =
+    s.state === "up-to-date"
+      ? t("update.up_to_date")
+      : s.state === "ready"
+        ? t("update.ready", { version: s.version })
+        : s.state === "downloading"
+          ? t("update.downloading", { version: s.version })
+          : "";
+}
+
+async function showAbout(): Promise<void> {
+  $("lockup").replaceWith(lockup());
+  const licences = await invoke<Record<"llama" | "model" | "fonts", string>>("licences");
+  for (const name of ["llama", "model", "fonts"] as const) $(`licence-${name}`).textContent = licences[name];
+  $("open-bdrc").addEventListener("click", () => void invoke("open_bdrc"));
+  // The webview has no opener of its own: the app opens the page in the browser.
+  $("show-logs").addEventListener("click", () => void invoke("open_log_folder"));
+  $("open-repository").addEventListener("click", () => void invoke("open_repository"));
 }
 
 function showProgress(p: Progress): void {
@@ -399,20 +350,41 @@ function showProgress(p: Progress): void {
 async function main(): Promise<void> {
   await loadLocale();
   wireNav();
-  $("version").textContent = t("about.version", { version: await invoke<string>("app_version") });
+  const version = t("about.version", { version: await invoke<string>("app_version") });
+  $("version").textContent = version;
+  $("about-version").textContent = `${version}.`;
+  $("preview-leaf").append(
+    ...SAMPLE.unicode.map((line) => {
+      const row = document.createElement("span");
+      row.className = "line";
+      row.textContent = line;
+      return row;
+    }),
+  );
   sounds = await invoke<Sound[]>("list_sounds");
   current = await invoke<Settings>("get_settings");
-  await setupShortcut();
+  shortcut = new ShortcutField(
+    { keys: $("shortcut"), change: $("change-shortcut"), note: $("shortcut-hint"), command: $("shortcut-command") },
+    () => current.shortcut,
+    async (accel) => {
+      const next = { ...current, shortcut: accel };
+      await invoke("save_settings", { settings: next });
+      current = next;
+    },
+  );
+  await shortcut.start();
   show(current);
-  wireShortcut();
   wireControls();
-  await showModel();
-  await revealWindow();
+  await showAbout();
+  showUpdateStatus(await invoke<UpdateStatus>("update_status"));
+  // A download may already run: the next event brings its numbers.
+  if ((await showModel()).downloading) $("redownload").hidden = true;
   await listen<Progress>("download-progress", showProgress);
-  // The tray menu and the update window change settings behind this window's back.
+  await listen<UpdateStatus>("update-status", showUpdateStatus);
+  // The tray menu, the guide and the update window change settings behind this window's back.
   await listen<Settings>("settings-changed", (s) => {
     current = s;
-    if (document.activeElement !== $("shortcut")) show(s);
+    show(s);
   });
   $("redownload").addEventListener("click", () => {
     invoke("start_download").catch((e) =>
@@ -420,6 +392,11 @@ async function main(): Promise<void> {
     );
   });
   $("pause").addEventListener("click", () => void invoke("pause_download"));
+  $("show-folder").addEventListener("click", () => void invoke("open_model_folder"));
+  $("show-guide").addEventListener("click", () => void invoke("open_guide"));
+  $("check-now").addEventListener("click", () => void invoke("check_for_updates"));
+  await document.fonts.load('20px "Jomolhari"', "བོད");
+  await revealWindow();
 }
 
 void main();

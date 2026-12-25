@@ -36,6 +36,7 @@ jobs:
         run: |
           npm run build:ui
           npm run typecheck
+          npm run test:ui
 
       # tauri-build fails when the externalBin file is missing; an empty file is enough for checks and tests.
       - name: Create a placeholder sidecar

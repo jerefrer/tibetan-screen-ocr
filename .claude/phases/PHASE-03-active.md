@@ -6,8 +6,8 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 
 ## Tasks
 - [ ] Windows capture through our own selection overlay over a frozen image of the screens (the Snipping Tool route was dropped: see DECISIONS.md, 2026-12-12)
-- [ ] Linux capture via the xdg-desktop-portal Screenshot portal, X11 fallbacks (gnome-screenshot, spectacle, maim); built, CI green; awaiting Jérémy's VM test
-- [ ] Wayland shortcut via the GlobalShortcuts portal, or first-run instructions to bind `--capture`; built, CI green; awaiting Jérémy's VM test
+- [x] Linux capture via the xdg-desktop-portal Screenshot portal, X11 fallbacks (gnome-screenshot, spectacle, maim); tested on a real PC (2026-12-19), cancel fixed in 0.4.1
+- [x] Wayland shortcut via the GlobalShortcuts portal, or first-run instructions to bind `--capture`; tested on a real PC under GNOME Wayland (2026-12-19)
 - [ ] CI: extend the Phase 2 release workflow with patched `llama-server` per remaining triple (CPU), Tauri bundles (Intel .dmg, NSIS, AppImage, .deb); the release workflow's Linux job has not run yet (no tag), the Linux test build is green
 - [x] CI: bench gate on CPU (macOS Intel, Windows, Linux)
 - [ ] Portable server builds for the remaining triples: `GGML_NATIVE=OFF` with an explicit CPU baseline per triple; real cross-compilation for `x86_64-apple-darwin`
@@ -15,12 +15,13 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - [x] Intel Macs: one universal app (`universal-apple-darwin`, both slices of the app and of `llama-server`), CPU-only engine with an AVX2 baseline (Macs from 2013), signed and notarised with the Phase 2 secrets; `latest.json` serves `darwin-x86_64` too
 - [x] Measure capture speed on an Intel Mac (GitHub runner: 9.7 s), then decide how a slow capture shows progress: a pill beside the selection after 1 s (macOS done)
 - [x] The reading pill on Windows (Jérémy confirmed on Windows 11 in the UTM VM, 2026-12-13)
-- [ ] The reading pill on Linux: built (X11 pill, Wayland notification), CI green; awaiting Jérémy's VM test
+- [ ] The reading pill on Linux: built (X11 pill, Wayland notification); the Wayland notification tested on a real PC (2026-12-19), the X11 pill not yet
 - [ ] Try the universal app on Jérémy's 2019 Intel MacBook (needs his USB-C to HDMI adapter: the built-in screen is broken)
 - [ ] Decide the minimum macOS: 12 today (no recorded reason); 11 would add the 2013–2014 iMacs and MacBooks if the UI runs in their WebKit
 - [x] Every `llama-server` slice targets the app's minimum macOS (0.3.0's declared macOS 26: it would not start on macOS 12–15)
 - [x] Settings window skin on Windows: Windows 11 Fluent (navigation on the left, one card per setting), per the canvas https://claude.ai/artifact/1mhV2nZEQV9xjS2U9HoAeJ (artboard C)
-- [ ] Settings window skin on Linux: GNOME/Adwaita (view switcher in the header bar, boxed lists), per the same canvas (artboard E); checked in a browser, awaiting Jérémy's VM test
+- [x] ~~Settings window skin on Linux~~: replaced, like the Windows one, by one BDRC look on every OS (see DECISIONS.md, 2026-12-25)
+- [ ] BDRC look, welcome guide, light and dark: built on `feature/bdrc-look`; awaiting Jérémy's test of the permission step and a real capture in the guide, then Windows and Linux
 - [x] Feedback sounds on Windows: `PlaySound`, the Windows Media sounds, WAV-only import with a duration read from the WAV header
 - [ ] Feedback sounds on Linux: a player (`pw-play`, `paplay`, `aplay`), the freedesktop sound theme, the formats that player reads; built, CI green; awaiting Jérémy's VM test
 
@@ -49,3 +50,8 @@ The same app on Windows x86_64, Linux x86_64 (X11 and Wayland) and Intel Macs, b
 - 2026-12-18 — Phase 4's first task done early, on user decision: the model repository on Hugging Face is public (see DECISIONS.md). New installs of any version can now download the model.
 - 2026-12-18 — VM smoke test of the 0.3.2-era Linux `.deb` (Ubuntu 24.04, GNOME Wayland, emulated x86_64): the app starts and stays up, no GlobalShortcuts portal on GNOME 46 (fallback command shown); the engine finds its libraries in the resource folder and loads the model, too slow under emulation to finish a capture. Found: `tibetan-screen-ocr ocr` from the `.deb` cannot start the engine (no `LD_LIBRARY_PATH` to the resources outside the app); parked for 0.4.1, noted in the README.
 - 2026-12-18 — User decision: release 0.4.0 for macOS, Windows and Linux (Linux as a first version, Élie Roux as a tester), after the Metal bench; publication of the draft stays his call.
+- 2026-12-19 — First Linux test on real hardware: Jérémy's ThinkPad (Sandy Bridge, no F16C), Ubuntu 24.04 live USB, GNOME Wayland, the 0.4.0 `.deb`. Passed: install, model download picking the no-F16C encoder by itself, captures in 15 s (first and second), the bound shortcut, the "Reading the text…" notification, relaunch opening Settings, nothing cut off in the windows. Failed: every cancel showed "No screenshot tool was found" (GNOME's portal answers a closed screenshot UI with "other"; journal: "InteractiveScreenshot didn't return a file"). Not seen: the tray icon (the screenshot stayed on the stick), Xorg, the AppImage.
+- 2026-12-24 — User decision: 0.4.0 is not published; 0.4.1 carries its notes plus the GNOME cancel fix (PR #11), and is the version released to Élie and everyone. The `.deb`'s `ocr` CLI and the `.deb` update password prompt stay for a later version.
+- 2026-12-25 — User decisions, on a mockup he approved: the app is an official BDRC app (agreed by Élie Roux, repository move later), shows BDRC's knot and "by the Buddhist Digital Resource Center", keeps its icon, and has one look on every OS with light and dark modes (see DECISIONS.md). Default shortcut on the Mac: Control+Option+Command+T.
+- 2026-12-25 — Jérémy tested the guide in a trial build: "Quit & Reopen" comes back to "Try it here". From his feedback: one permission window at a time, macOS's direct access and notification questions asked from the guide, a menu of four items, and the Dock icon (see DECISIONS.md). Second round the same day: the result text sized to its length, and a step of its own for notifications; he tested both.
+- 2026-12-25 — User decision: release 0.5.0 after his third trial, which also led to the fix for tight selections (text given twice or made up, see DECISIONS.md). The engine is unchanged since 0.4.1, so the CPU bench was not run again; the Metal bench passes at 3.2%.

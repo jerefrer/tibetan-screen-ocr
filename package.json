@@ -1,11 +1,12 @@
 {
   "name": "tibetan-screen-ocr-ui",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "build:ui": "node ui/build.mjs",
     "typecheck": "tsc --noEmit",
+    "test:ui": "node ui/test.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {

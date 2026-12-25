@@ -6,11 +6,12 @@ see "Linux"): press the shortcut, drag over Tibetan text, and the recognised tex
 also has a command line that reads image files. Design:
 `docs/superpowers/specs/2026-12-11-screen-ocr-tool-design.md`.
 
-It is an unofficial tool. It runs the [Yigdzin OCR model by BDRC](https://huggingface.co/BDRC/tibetan-ocr)
+It is an app of the [Buddhist Digital Resource Center](https://www.bdrc.io) (BDRC). It runs the [Yigdzin OCR model by BDRC](https://huggingface.co/BDRC/tibetan-ocr)
 (Apache-2.0), converted to GGUF, in [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with a small
 patch for the model's image-token positions (`third_party/llama.cpp/`). The capture sounds are CC0, by
 [Kenney](https://kenney.nl) and, on [Freesound](https://freesound.org), JeffPearson, Sadiquecat and ciapaqua
-(`src-tauri/sounds/CREDITS.md`).
+(`src-tauri/sounds/CREDITS.md`). The windows use two bundled fonts under the SIL Open Font License: Jomolhari for
+Tibetan, and Source Serif 4 for the app's name (`src-tauri/licenses/fonts-OFL-1.1.txt`).
 
 ## Linux
 
@@ -24,7 +25,7 @@ bundles are expected to run on distributions with glibc 2.35+ and webkit2gtk-4.1
   opens Settings.
 - **The capture shortcut.** Under X11 the app registers it itself. Under Wayland an app cannot grab keys, so
   the app asks the desktop's GlobalShortcuts portal for one (only recent GNOME and KDE releases offer it); where the
-  portal is missing or refuses, Settings and the first-run window show the command to bind yourself in the
+  portal is missing or refuses, Settings and the welcome guide show the command to bind yourself in the
   desktop's keyboard settings: `<path of the AppImage> --capture`, or `tibetan-screen-ocr --capture` for the
   `.deb`.
 - **Capture.** The app asks the desktop's Screenshot portal for a region (xdg-desktop-portal with the GNOME
@@ -74,17 +75,19 @@ npx tauri build                                # -> target/release/bundle/macos/
 ```
 
 Without `TAURI_SIGNING_PRIVATE_KEY` set, `createUpdaterArtifacts` makes `tauri build` fail after it has
-bundled; for a local build add `--config '{"bundle":{"createUpdaterArtifacts":false}}'`. To test the first
+bundled; for a local build add `--config '{"bundle":{"createUpdaterArtifacts":false}}'`. To build a trial app
+that lives beside the installed one, set `TSO_APP_DIR` (its model and log folder) when building and give it another
+`identifier` and `productName` in `--config`. To test the first
 run locally, serve a model folder as described in "Model manifest and first-run download" and launch the app
 with `TSO_MODEL_MANIFEST_URL` pointing at it.
 
 The app writes one line per event (start, each capture's outcome and timings, engine starts and stops,
 downloads, update checks, saved settings) to `~/Library/Caches/tibetan-screen-ocr/app.log`, next to the
-server log; the tray's "Open log folder" opens that folder. It never logs the recognised text.
+server log; Settings > About > "Log files" shows that folder. It never logs the recognised text.
 
 ## Releasing
 
-CI (`.github/workflows/ci.yml`) checks formatting, clippy, tests and the bench scorer on every push to `main`
+CI (`.github/workflows/ci.yml`) checks formatting, clippy, the Rust and UI tests and the bench scorer on every push to `main`
 and every pull request. A release is built by `.github/workflows/release.yml` as one universal app (Apple
 Silicon and Intel; Intel Macs read on the CPU, about 10 s a capture):
 
@@ -153,6 +156,7 @@ Exit codes: `0` every image was read (an image without Tibetan text prints nothi
 ```sh
 cargo test                                                     # unit and reference tests
 cargo test -- --ignored --test-threads=1                       # live tests: built server + spike/gguf model files
+npm run test:ui                                                # the windows' logic: guide steps, shortcut recorder
 ```
 
 ## Quality bench

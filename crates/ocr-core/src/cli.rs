@@ -9,12 +9,10 @@ use std::time::Instant;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
-use crate::engine::{Engine, EngineConfig, ModelFiles, kill_live_servers, locate_server};
-use crate::models::{models_root, resolve_model_dir};
+use crate::engine::{Engine, EngineConfig, EngineError, ModelFiles, kill_live_servers, locate_server};
+use crate::models::{APP_DIR, models_root, resolve_model_dir};
 use crate::preprocess::{PrepInfo, encode_png, prepare_bands};
-use crate::text::{OutputOptions, clean_strips, format_output};
-
-const APP_DIR: &str = "tibetan-screen-ocr";
+use crate::text::{OutputOptions, clean_strips, format_output, without_repeated_line};
 
 #[derive(Parser)]
 #[command(name = "tibetan-screen-ocr", version, about = "Local OCR for Tibetan text in images")]
@@ -60,8 +58,8 @@ enum Format {
     Json,
 }
 
-/// One PNG per encoder strip, and the first strip's preprocessing report.
-type Prepared = (Vec<Vec<u8>>, PrepInfo);
+/// One PNG per encoder strip with its number of ink lines, and the first strip's preprocessing report.
+type Prepared = (Vec<(Vec<u8>, usize)>, PrepInfo);
 
 #[derive(Serialize)]
 struct FileResult {
@@ -149,7 +147,7 @@ fn ocr(args: OcrArgs) -> ExitCode {
             let img = image::open(p).map_err(|e| e.to_string())?;
             let bands = prepare_bands(&img);
             let info = bands[0].1.clone();
-            Ok((bands.iter().map(|(out, _)| encode_png(out)).collect(), info))
+            Ok((bands.iter().map(|(out, i)| (encode_png(out), i.lines)).collect(), info))
         })
         .collect();
 
@@ -186,7 +184,13 @@ fn ocr(args: OcrArgs) -> ExitCode {
             Ok((pngs, info)) => {
                 result.prep = Some(info);
                 let engine = engine.as_mut().expect("engine started when an image decoded");
-                let read: Result<Vec<String>, _> = pngs.iter().map(|png| engine.ocr_png(png)).collect();
+                let read: Result<Vec<String>, EngineError> = pngs
+                    .iter()
+                    .map(|(png, lines)| {
+                        let raw = engine.ocr_png(png)?;
+                        Ok(without_repeated_line(&raw, *lines).to_owned())
+                    })
+                    .collect();
                 match read {
                     Ok(raws) => result.text = clean_strips(&raws).map(|t| format_output(&t, opts)),
                     Err(e) => result.error = Some(format!("{e} (server log: {})", log_path().display())),

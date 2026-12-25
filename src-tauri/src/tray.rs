@@ -3,14 +3,14 @@
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
-use ocr_core::cli::log_path;
 use ocr_core::supervisor::EngineState;
 use tauri::image::Image;
-use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuBuilder, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager};
+use tauri_plugin_global_shortcut::Shortcut;
 
-use crate::locale::{t, t_with};
+use crate::locale::t;
 use crate::settings::Settings;
 use crate::windows::{self, Window};
 
@@ -18,15 +18,9 @@ const TRAY_ID: &str = "main";
 
 pub mod id {
     pub const CAPTURE: &str = "capture";
-    pub const FORMAT_UNICODE: &str = "format-unicode";
-    pub const FORMAT_WYLIE: &str = "format-wylie";
-    pub const KEEP_LINES: &str = "keep-lines";
     pub const SETTINGS: &str = "settings";
     pub const CHECK_UPDATES: &str = "check-updates";
-    pub const AUTO_INSTALL: &str = "auto-install";
     pub const INSTALL_UPDATE: &str = "install-update";
-    pub const OPEN_LOGS: &str = "open-logs";
-    pub const ABOUT: &str = "about";
     pub const QUIT: &str = "quit";
 }
 
@@ -204,96 +198,31 @@ fn animate(app: AppHandle) {
     });
 }
 
-/// The check items, kept so the menu can mirror the settings after any change.
-#[derive(Clone)]
-pub struct TrayItems {
-    unicode: CheckMenuItem<tauri::Wry>,
-    wylie: CheckMenuItem<tauri::Wry>,
-    keep_lines: CheckMenuItem<tauri::Wry>,
-    auto_install: CheckMenuItem<tauri::Wry>,
+/// The menu: what is done from it. Everything that is set lives in the settings window.
+fn build_menu(app: &AppHandle, shortcut: &str) -> tauri::Result<Menu<tauri::Wry>> {
+    let item = |id: &str, key: &str, keys: Option<&str>| MenuItem::with_id(app, id, t(key), true, keys);
+    MenuBuilder::new(app)
+        .item(&item(id::CAPTURE, "tray.capture", shown_keys(shortcut))?)
+        .separator()
+        .item(&item(id::SETTINGS, "tray.settings", None)?)
+        .item(&item(id::CHECK_UPDATES, "tray.check_updates", None)?)
+        .separator()
+        .item(&item(id::QUIT, "tray.quit", QUIT_ACCELERATOR)?)
+        .build()
 }
 
-impl TrayItems {
-    /// Format items are mutually exclusive; "keep line breaks" is the opposite of `join_lines`.
-    pub fn sync(&self, s: &Settings) {
-        let _ = self.unicode.set_checked(!s.wylie);
-        let _ = self.wylie.set_checked(s.wylie);
-        let _ = self.keep_lines.set_checked(!s.join_lines);
-        let _ = self.auto_install.set_checked(s.installs_updates_automatically());
-    }
+/// The capture keys beside their item, on the Mac as every menu there has them. The others show none: under
+/// Wayland the desktop may have given other keys. Keys the menu cannot write are left out.
+fn shown_keys(shortcut: &str) -> Option<&str> {
+    (cfg!(target_os = "macos") && shortcut.parse::<Shortcut>().is_ok()).then_some(shortcut)
 }
 
-/// The tray menu, its check items mirroring `settings`. `update_version` adds the "install update"
-/// item once an update is ready.
-#[allow(dead_code)]
-pub fn build_menu(
-    app: &AppHandle,
-    settings: &Settings,
-    update_version: Option<&str>,
-) -> tauri::Result<(Menu<tauri::Wry>, TrayItems)> {
-    let check =
-        |id: &str, key: &str, checked: bool| CheckMenuItem::with_id(app, id, t(key), true, checked, None::<&str>);
-    let items = TrayItems {
-        unicode: check(id::FORMAT_UNICODE, "tray.format_unicode", !settings.wylie)?,
-        wylie: check(id::FORMAT_WYLIE, "tray.format_wylie", settings.wylie)?,
-        keep_lines: check(id::KEEP_LINES, "tray.keep_lines", !settings.join_lines)?,
-        auto_install: check(
-            id::AUTO_INSTALL,
-            "tray.auto_install",
-            settings.installs_updates_automatically(),
-        )?,
-    };
-    let mut menu = MenuBuilder::new(app)
-        .item(&MenuItem::with_id(
-            app,
-            id::CAPTURE,
-            t("tray.capture"),
-            true,
-            None::<&str>,
-        )?)
-        .separator()
-        .item(&items.unicode)
-        .item(&items.wylie)
-        .item(&items.keep_lines)
-        .separator()
-        .item(&MenuItem::with_id(
-            app,
-            id::SETTINGS,
-            t("tray.settings"),
-            true,
-            None::<&str>,
-        )?)
-        .item(&MenuItem::with_id(
-            app,
-            id::CHECK_UPDATES,
-            t("tray.check_updates"),
-            true,
-            None::<&str>,
-        )?)
-        .item(&items.auto_install);
-    if let Some(version) = update_version {
-        let label = t_with("tray.install_update", &[("version", version)]);
-        menu = menu.item(&MenuItem::with_id(app, id::INSTALL_UPDATE, label, true, None::<&str>)?);
+/// Follow a change of the capture shortcut.
+pub fn show_shortcut(app: &AppHandle, shortcut: &str) {
+    let item = app.try_state::<TrayMenu>().and_then(|m| m.0.get(id::CAPTURE));
+    if let Some(item) = item.as_ref().and_then(|i| i.as_menuitem()) {
+        let _ = item.set_accelerator(shown_keys(shortcut));
     }
-    let menu = menu
-        .item(&MenuItem::with_id(
-            app,
-            id::OPEN_LOGS,
-            t("tray.open_logs"),
-            true,
-            None::<&str>,
-        )?)
-        .item(&MenuItem::with_id(app, id::ABOUT, t("tray.about"), true, None::<&str>)?)
-        .item(&PredefinedMenuItem::separator(app)?)
-        .item(&MenuItem::with_id(
-            app,
-            id::QUIT,
-            t("tray.quit"),
-            true,
-            QUIT_ACCELERATOR,
-        )?)
-        .build()?;
-    Ok((menu, items))
 }
 
 /// ⌘Q beside Quit, as every Mac menu shows it. Windows rejects a Command modifier, which stopped the
@@ -306,8 +235,7 @@ const QUIT_ACCELERATOR: Option<&str> = None;
 /// The menu itself, kept so an item can be added to it once an update is ready.
 struct TrayMenu(Menu<tauri::Wry>);
 
-/// Put the "restart to update" item right after "Install updates automatically" (or relabel it when
-/// present).
+/// Put the "restart to update" item right after "Check for updates…" (or relabel it when present).
 pub fn show_install_update(app: &AppHandle, label: &str) {
     let Some(menu) = app.try_state::<TrayMenu>() else {
         return;
@@ -320,17 +248,16 @@ pub fn show_install_update(app: &AppHandle, label: &str) {
     let Ok(item) = MenuItem::with_id(app, id::INSTALL_UPDATE, label, true, None::<&str>) else {
         return;
     };
-    let after_auto = menu
+    let after_check = menu
         .items()
         .ok()
-        .and_then(|all| all.iter().position(|i| i.id().as_ref() == id::AUTO_INSTALL))
+        .and_then(|all| all.iter().position(|i| i.id().as_ref() == id::CHECK_UPDATES))
         .map_or(0, |at| at + 1);
-    let _ = menu.insert(&item, after_auto);
+    let _ = menu.insert(&item, after_check);
 }
 
 pub fn build(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
-    let (menu, items) = build_menu(app, settings, None)?;
-    app.manage(items);
+    let menu = build_menu(app, &settings.shortcut)?;
     app.manage(TrayMenu(menu.clone()));
     TrayIconBuilder::with_id(TRAY_ID)
         .icon_templated(icon(EngineState::Stopped, 0))
@@ -340,6 +267,14 @@ pub fn build(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
     #[cfg(windows)]
     follow_taskbar_theme(app.clone());
     Ok(())
+}
+
+/// Show or hide the icon: on a Mac the app may be in the Dock only.
+#[cfg(target_os = "macos")]
+pub fn set_visible(app: &AppHandle, visible: bool) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_visible(visible);
+    }
 }
 
 /// Switch the tray icon to the one for the engine's state, blinking while it loads or reads.
@@ -356,15 +291,6 @@ fn on_menu(app: &AppHandle, menu_id: &str) {
         // The engine is stopped on `RunEvent::Exit`, which `exit` leads to.
         id::QUIT => app.exit(0),
         id::CAPTURE => crate::app::start_capture(app),
-        id::FORMAT_UNICODE | id::FORMAT_WYLIE | id::KEEP_LINES | id::AUTO_INSTALL => {
-            crate::app::apply_menu_choice(app, menu_id)
-        }
-        id::OPEN_LOGS => {
-            if let Some(dir) = log_path().parent() {
-                let _ = crate::open::open(dir);
-            }
-        }
-        id::ABOUT => windows::open(app, Window::About),
         id::SETTINGS => windows::open(app, Window::Settings),
         id::CHECK_UPDATES => crate::updates::check_now(app.clone()),
         id::INSTALL_UPDATE => crate::updates::install_and_restart(app, false),
@@ -382,6 +308,17 @@ mod tests {
         EngineState::Ready,
         EngineState::Busy,
     ];
+
+    #[test]
+    fn should_show_the_capture_keys_only_on_the_mac() {
+        let keys = crate::settings::DEFAULT_SHORTCUT;
+        assert_eq!(shown_keys(keys), cfg!(target_os = "macos").then_some(keys));
+    }
+
+    #[test]
+    fn should_leave_out_keys_the_menu_cannot_write() {
+        assert_eq!(shown_keys("Hyper+Nothing"), None);
+    }
 
     #[test]
     fn should_alternate_frames_when_engine_is_loading_or_reading() {

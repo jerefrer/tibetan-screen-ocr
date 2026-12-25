@@ -9,9 +9,14 @@ mod custom_sounds;
 mod download;
 mod feedback;
 mod flow;
+mod guide;
 mod locale;
+#[cfg(target_os = "macos")]
+mod notification_access;
 mod open;
 mod pill;
+#[cfg(target_os = "macos")]
+mod presence;
 mod release_notes;
 mod settings;
 #[cfg(target_os = "linux")]
@@ -28,6 +33,14 @@ fn main() -> ExitCode {
         .map(|a| a.to_string_lossy().into_owned())
         .filter(|a| !a.starts_with("-psn_"))
         .collect();
+    #[cfg(target_os = "macos")]
+    if args.get(1).map(String::as_str) == Some(capture::PROBE_ARG) {
+        return if capture::probe() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     if args.get(1).map(String::as_str) == Some("ocr") {
         #[cfg(windows)]
         attach_console();
