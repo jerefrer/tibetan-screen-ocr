@@ -571,3 +571,12 @@
 **Revisit if:** Users find the moving pill distracting.
 
 ---
+
+## 2026-12-26 — Straight to main, without pull requests
+**Chosen:** User decision: finished work is merged into `main` directly, until other people start to contribute. CI runs on every push to `main`; a release is tagged only on a commit it has passed.
+**Alternatives:** A pull request for each change, as until now.
+**Why:** One person decides and nobody else reviews: the pull request adds a step and no second look.
+**Trade-offs:** CI runs after the merge, so `main` can be broken on Windows or Linux until the next push.
+**Revisit if:** Someone else contributes, or the repository moves to BDRC.
+
+---
