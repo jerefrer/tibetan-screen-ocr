@@ -1,6 +1,7 @@
 //! Capture preprocessing: invert dark captures, then upscale so text lines reach the height the model
 //! reads best. A faithful port of the spike's reference implementation, `spike/prep.py`, plus a crop and
-//! a cap for captures larger than the vision encoder accepts.
+//! a cap for captures larger than the vision encoder accepts. [`prepare_bands`] also tidies the sides of
+//! hand-drawn selections, which the reference does not.
 
 use std::io::Cursor;
 
@@ -223,6 +224,108 @@ pub fn prepare(img: &DynamicImage) -> (RgbImage, PrepInfo) {
     )
 }
 
+/// Blank margin given to text that is too close to a side, as a share of the line height. Without one the
+/// model repeats what it read, invents a sequel, or sees no text.
+const MARGIN_LINES: f64 = 1.0;
+/// How close is too close, as a share of the line height.
+const TIGHT_LINES: f64 = 0.25;
+/// Widest piece of a letter, as a share of the line height, erased where a side of the capture cuts it. The
+/// narrowest letters measure about 0.4 and are read well when they are nearly whole: they must stay.
+const CUT_LETTER_LINES: f64 = 0.25;
+
+/// Colour of the page: the median of the border pixels, channel by channel.
+fn page_colour(rgb: &RgbImage) -> Rgb<u8> {
+    let (w, h) = rgb.dimensions();
+    let border: Vec<Rgb<u8>> = (0..w)
+        .flat_map(|x| [(x, 0), (x, h - 1)])
+        .chain((0..h).flat_map(|y| [(0, y), (w - 1, y)]))
+        .map(|(x, y)| *rgb.get_pixel(x, y))
+        .collect();
+    let channel = |c: usize| {
+        let mut v: Vec<u8> = border.iter().map(|p| p[c]).collect();
+        v.sort_unstable();
+        v[v.len() / 2]
+    };
+    Rgb([channel(0), channel(1), channel(2)])
+}
+
+/// Erase the pieces of letters cut by the left and right sides: ink that touches a side and reaches at most
+/// `max_width` pixels into the image. The model takes such a piece for the start of a word and completes it.
+fn erase_cut_letters(rgb: &mut RgbImage, gray: &GrayImage, max_width: u32, page: Rgb<u8>) {
+    let (w, h) = gray.dimensions();
+    let is_ink = |x: u32, y: u32| gray.get_pixel(x, y)[0] < INK_BELOW;
+    let mut seen = vec![false; (w * h) as usize];
+    for (x0, y0) in (0..h).flat_map(|y| [(0, y), (w - 1, y)]) {
+        if !is_ink(x0, y0) || seen[(y0 * w + x0) as usize] {
+            continue;
+        }
+        seen[(y0 * w + x0) as usize] = true;
+        let mut piece = vec![(x0, y0)];
+        let mut next = 0;
+        while let Some(&(x, y)) = piece.get(next) {
+            next += 1;
+            for ny in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                for nx in x.saturating_sub(1)..=(x + 1).min(w - 1) {
+                    let i = (ny * w + nx) as usize;
+                    if !seen[i] && is_ink(nx, ny) {
+                        seen[i] = true;
+                        piece.push((nx, ny));
+                    }
+                }
+            }
+        }
+        let left = piece.iter().map(|p| p.0).min().unwrap_or(0);
+        let right = piece.iter().map(|p| p.0).max().unwrap_or(0);
+        if right - left + 1 > max_width {
+            continue;
+        }
+        // Two pixels more on every side, for the soft edge of the letter.
+        for (x, y) in piece {
+            for ny in y.saturating_sub(2)..=(y + 2).min(h - 1) {
+                for nx in x.saturating_sub(2)..=(x + 2).min(w - 1) {
+                    rgb.put_pixel(nx, ny, page);
+                }
+            }
+        }
+    }
+}
+
+/// [`erase_cut_letters`] for a whole capture, dark text on a light page.
+fn without_cut_letters(mut rgb: RgbImage) -> RgbImage {
+    let gray = pil_gray(&rgb);
+    if ink_bounds(&gray, 0).is_some() {
+        let (line_px, _) = measure(&gray);
+        let page = page_colour(&rgb);
+        erase_cut_letters(&mut rgb, &gray, (line_px * CUT_LETTER_LINES) as u32, page);
+    }
+    rgb
+}
+
+/// Add blank page on the sides the text is too close to. Meant for the image as the model gets it: a margin
+/// added before the upscale would count in the height and leave small text smaller. An image that would
+/// outgrow the encoder's limit stays as it is.
+fn with_margins(rgb: RgbImage, line_px: f64) -> RgbImage {
+    let Some((x, y, w, h)) = ink_bounds(&pil_gray(&rgb), 0) else {
+        return rgb;
+    };
+    let missing = |blank: u32| {
+        if (blank as f64) < TIGHT_LINES * line_px {
+            (MARGIN_LINES * line_px).round() as u32 - blank
+        } else {
+            0
+        }
+    };
+    let (left, right) = (missing(x), missing(rgb.width() - x - w));
+    let (top, bottom) = (missing(y), missing(rgb.height() - y - h));
+    let (width, height) = (rgb.width() + left + right, rgb.height() + top + bottom);
+    if (width, height) == rgb.dimensions() || exceeds_encoder_limit(width, height, 1.0) {
+        return rgb;
+    }
+    let mut out = RgbImage::from_pixel(width, height, page_colour(&rgb));
+    image::imageops::replace(&mut out, &rgb, left as i64, top as i64);
+    out
+}
+
 /// The row of `[from, to)` with the fewest ink pixels; among equals, the one closest to the middle
 /// (the lower one when two are equally close).
 fn quietest_row(gray: &GrayImage, from: u32, to: u32) -> u32 {
@@ -267,22 +370,31 @@ pub fn split_bands(gray: &GrayImage, scale: f64) -> Vec<(u32, u32)> {
     bands
 }
 
-/// Like [`prepare`], but a page that cannot fit the encoder at the wanted scale, even after cropping to
+/// Like [`prepare`], but letters cut by the sides are erased first, text too close to a side gets a margin,
+/// and a page that cannot fit the encoder at the wanted scale, even after cropping to
 /// its ink, comes back as several strips cut between text lines, top to bottom. Callers join the
 /// strips' texts with a newline. Anything that fits yields the single image `prepare` returns.
 pub fn prepare_bands(img: &DynamicImage) -> Vec<(RgbImage, PrepInfo)> {
     let mut rgb = to_rgb(img);
-    let mut gray = pil_gray(&rgb);
+    let gray = pil_gray(&rgb);
     let pixels = gray.as_raw().len().max(1) as f64;
     let inverted = gray.as_raw().iter().map(|&v| v as f64).sum::<f64>() / pixels < 128.0;
     if inverted {
         image::imageops::invert(&mut rgb);
-        image::imageops::invert(&mut gray);
     }
+    let mut rgb = without_cut_letters(rgb);
+    let mut gray = pil_gray(&rgb);
+    // From here the page is dark on light: every image is prepared from it, and reported as it came.
+    let prepare_one = |rgb: &RgbImage| {
+        let (out, mut info) = prepare(&DynamicImage::ImageRgb8(rgb.clone()));
+        info.inverted = inverted;
+        let line_px = info.line_px * if info.scale > 1.05 { info.scale } else { 1.0 };
+        (with_margins(out, line_px), info)
+    };
     let (mut line_px, _) = measure(&gray);
     let mut scale = scale_for(line_px, rgb.height());
     if !exceeds_encoder_limit(rgb.width(), rgb.height(), scale) {
-        return vec![prepare(img)];
+        return vec![prepare_one(&rgb)];
     }
     if let Some((x, y, w, h)) = ink_bounds(&gray, CROP_MARGIN_PX)
         && (w, h) != rgb.dimensions()
@@ -293,21 +405,18 @@ pub fn prepare_bands(img: &DynamicImage) -> Vec<(RgbImage, PrepInfo)> {
         scale = scale_for(line_px, rgb.height());
     }
     if !exceeds_encoder_limit(rgb.width(), rgb.height(), scale) {
-        return vec![prepare(img)];
+        return vec![prepare_one(&rgb)];
     }
     let ranges = split_bands(&gray, scale);
     if ranges.len() == 1 {
-        return vec![prepare(img)];
+        return vec![prepare_one(&rgb)];
     }
     let count = ranges.len();
     ranges
         .into_iter()
         .map(|(top, bottom)| {
-            // Cut from the already inverted page, so every strip is judged on dark-on-light text.
-            let strip =
-                DynamicImage::ImageRgb8(image::imageops::crop_imm(&rgb, 0, top, rgb.width(), bottom - top).to_image());
-            let (out, mut info) = prepare(&strip);
-            info.inverted = inverted;
+            let strip = image::imageops::crop_imm(&rgb, 0, top, rgb.width(), bottom - top).to_image();
+            let (out, mut info) = prepare_one(&strip);
             info.bands = count;
             (out, info)
         })
@@ -524,7 +633,12 @@ mod tests {
 
     #[test]
     fn should_return_one_band_when_image_fits_limit() {
-        let g = gray_with_bands(600, 200, &[(20, 40), (80, 100), (140, 160)]);
+        let mut g = gray_with_bands(600, 200, &[(20, 40), (80, 100), (140, 160)]);
+        for (x, _, p) in g.enumerate_pixels_mut() {
+            if !(20..580).contains(&x) {
+                *p = Luma([255]);
+            }
+        }
         let img = rgb_from_gray(&g);
         let bands = prepare_bands(&img);
         assert_eq!(bands.len(), 1);
@@ -603,5 +717,83 @@ mod tests {
         let bands = prepare_bands(&rgb_from_gray(&g));
         assert_eq!(bands.len(), 1);
         assert!((bands[0].0.width() * bands[0].0.height()) as f64 <= MAX_PIXELS);
+    }
+
+    /// A line of four 20 px wide letters, 40 px high, on a tinted page, its ink starting at `x0`.
+    fn letters_from(x0: i32, width: u32) -> DynamicImage {
+        DynamicImage::ImageRgb8(RgbImage::from_fn(width, 80, |x, y| {
+            let at = x as i32 - x0;
+            let ink = (20..60).contains(&y) && (0..120).contains(&at) && at % 30 < 20;
+            if ink { Rgb([20, 20, 20]) } else { Rgb([250, 245, 230]) }
+        }))
+    }
+
+    fn ink_columns(img: &RgbImage) -> (u32, u32, u32) {
+        let (x, _, w, _) = ink_bounds(&pil_gray(img), 0).unwrap();
+        (x, w, img.width())
+    }
+
+    #[test]
+    fn should_add_a_blank_margin_when_the_text_is_too_close_to_a_side() {
+        // The first letter starts 2 px after the left side, the last ends 30 px before the right one.
+        let img = with_margins(letters_from(2, 142).to_rgb8(), 40.0);
+        assert_eq!(ink_columns(&img), (40, 110, 180));
+        assert_eq!(img.get_pixel(0, 0), &Rgb([250, 245, 230]));
+    }
+
+    #[test]
+    fn should_leave_an_image_with_margins_as_it_is() {
+        let img = letters_from(40, 200).to_rgb8();
+        assert_eq!(with_margins(img.clone(), 40.0), img);
+    }
+
+    #[test]
+    fn should_not_add_margins_past_the_encoder_limit() {
+        let mut img = RgbImage::from_pixel(1000, 1003, Rgb([255; 3]));
+        img.put_pixel(0, 500, Rgb([0; 3]));
+        assert_eq!(with_margins(img, 40.0).dimensions(), (1000, 1003));
+    }
+
+    #[test]
+    fn should_upscale_as_much_when_a_margin_is_added() {
+        let tight = letters_from(2, 114);
+        let (_, alone) = prepare(&tight);
+        assert_eq!(prepare_bands(&tight)[0].1.scale, alone.scale);
+    }
+
+    #[test]
+    fn should_erase_a_letter_cut_by_a_side() {
+        // The capture ends 8 px into the fourth letter.
+        let img = without_cut_letters(letters_from(30, 128).to_rgb8());
+        assert_eq!(ink_columns(&img), (30, 80, 128));
+    }
+
+    #[test]
+    fn should_keep_a_letter_the_side_only_grazes() {
+        // The capture ends 16 px into the fourth letter, which is 20 px wide.
+        let img = letters_from(30, 136).to_rgb8();
+        assert_eq!(without_cut_letters(img.clone()), img);
+    }
+
+    #[test]
+    fn should_keep_ink_that_reaches_far_into_the_capture() {
+        // A line of text joined into one block: only a cut letter is narrow.
+        let block = RgbImage::from_fn(100, 80, |_, y| {
+            if (20..60).contains(&y) {
+                Rgb([0; 3])
+            } else {
+                Rgb([255; 3])
+            }
+        });
+        assert_eq!(without_cut_letters(block.clone()), block);
+    }
+
+    #[test]
+    fn should_report_a_dark_capture_as_inverted_when_a_margin_is_added() {
+        let mut img = letters_from(2, 114).to_rgb8();
+        image::imageops::invert(&mut img);
+        let bands = prepare_bands(&DynamicImage::ImageRgb8(img));
+        assert!(bands[0].1.inverted);
+        assert_eq!(bands[0].0.get_pixel(0, 0), &Rgb([250, 245, 230]));
     }
 }
