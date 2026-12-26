@@ -607,3 +607,12 @@
 **Revisit if:** BDRC asks for another licence when the repository moves.
 
 ---
+
+## 2026-12-26 — The website counts its visits with Umami
+**Chosen:** User decision: Jérémy's own Umami (`analytics.frerejeremy.me`), page views only, without cookies. The footer says so. The app itself still sends no statistics.
+**Alternatives:** No count at all; GitHub's traffic page (14 days, repository only).
+**Why:** To know whether people find the page.
+**Trade-offs:** One script from another server on a page about privacy, hence the sentence in the footer.
+**Revisit if:** The page moves to a BDRC domain: `data-domains` must follow.
+
+---
