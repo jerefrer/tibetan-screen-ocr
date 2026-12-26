@@ -4,11 +4,16 @@ Each version's section is its release notes: the release workflow copies it to t
 the app's update window (`scripts/release-notes.sh`). Write it before tagging; a tag without a section
 fails the release. Inside a section, use `###` headings, lists, `**bold**` and `` `code` ``.
 
-## [Unreleased]
+## [0.5.2] - 2026-12-26
 
 ### Fixed
 
 - On the Mac, notifications no longer showed once the app had asked macOS for the permission, as the welcome guide does. The sound played, but nothing appeared.
+
+### Other
+
+- The app now has a licence: MIT. Its code can be reused freely.
+- It also has a website, where you can try the gesture: `jerefrer.github.io/tibetan-screen-ocr`.
 
 ## [0.5.1] - 2026-12-26
 
