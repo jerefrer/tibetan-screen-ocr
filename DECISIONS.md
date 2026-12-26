@@ -580,3 +580,12 @@
 **Revisit if:** Someone else contributes, or the repository moves to BDRC.
 
 ---
+
+## 2026-12-26 — On the Mac, notifications go through the newer interface only
+**Chosen:** `notification_access.rs` sends notifications through `UNUserNotificationCenter`, the interface that asks for the permission; Tauri's plugin stays for Windows and Linux. A refusal or a failure is written to the app log. Corrects a trade-off of 2026-12-25 ("both share one permission").
+**Alternatives:** Keep the plugin and drop the guide's question (the guide could no longer tell the answer, and Macs that were already asked would stay silent).
+**Why:** The plugin sends through the older `NSUserNotification`. Once an app has used the newer interface, macOS refuses the older one without an error ("You can't mix modern clients with legacy clients", in the system log only). Every Mac that went through the guide's notification step lost its notifications. Found by Jérémy on the installed 0.5.1.
+**Trade-offs:** A second path to keep, on macOS alone. Outside an app bundle (`cargo run`) nothing is shown.
+**Revisit if:** Tauri's plugin moves to `UNUserNotificationCenter`.
+
+---

@@ -32,7 +32,7 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSGeometry", "NSProcessInfo", "NSRunLoop", "NSString", "NSTimer", "block2"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSButton", "NSControl", "NSView", "NSResponder", "NSPanel", "NSVisualEffectView", "NSProgressIndicator", "NSTextField", "NSFont", "NSFontDescriptor", "NSColor", "NSScreen", "NSGraphics", "NSCell", "NSEvent", "NSImage", "NSBezierPath", "block2", "objc2-core-foundation"] }
 block2 = "0.6"
-objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotificationSettings", "UNUserNotificationCenter"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 # The clipboard sequence number, the snipping overlay's process, sound playback and the CLI's console;
 # reading the clipboard's image. Both already in the tree through Tauri's Windows dependencies.

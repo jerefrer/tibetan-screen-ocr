@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+#[cfg(not(target_os = "macos"))]
 use tauri_plugin_notification::NotificationExt;
 
 use crate::applog;
@@ -92,7 +93,15 @@ pub fn change_settings(app: &AppHandle, from: &str, change: impl FnOnce(&mut Set
 }
 
 pub fn notify(app: &AppHandle, body: String) {
-    let _ = app.notification().builder().title(t("notify.title")).body(body).show();
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        crate::notification_access::send(&t("notify.title"), &body);
+    }
+    #[cfg(not(target_os = "macos"))]
+    if let Err(e) = app.notification().builder().title(t("notify.title")).body(body).show() {
+        applog::log(&format!("notification: not shown: {e}"));
+    }
 }
 
 /// What a launch that reached an already-running instance should do.
@@ -392,6 +401,8 @@ pub fn run(args: Vec<String>) -> ExitCode {
                 app.set_menu(crate::presence::menu(&handle)?)?;
                 crate::presence::apply(&handle, loaded.app_icon);
             }
+            #[cfg(target_os = "macos")]
+            crate::notification_access::start();
             let shortcut = loaded.shortcut.clone();
             // Managed before the shortcut is live, so a key press never finds the state missing.
             app.manage(Arc::new(Downloads::default()));
