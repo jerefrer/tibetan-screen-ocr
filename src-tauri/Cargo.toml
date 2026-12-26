@@ -3,6 +3,7 @@ name = "tibetan-screen-ocr"
 version = "0.5.1"
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 description = "Select a region of the screen, get the Tibetan text in it"
 
 [build-dependencies]

@@ -598,3 +598,12 @@
 **Revisit if:** The repository moves, or BDRC wants the page on its own domain.
 
 ---
+
+## 2026-12-26 — MIT licence for the app
+**Chosen:** User decision: the app's own code is under the MIT licence (`LICENSE`).
+**Alternatives:** Apache-2.0, as the model. No licence, which leaves a public repository that nobody may reuse.
+**Why:** Short, compatible with everything the app ships (llama.cpp is MIT, the model Apache-2.0), and used by Jérémy's other apps.
+**Trade-offs:** No patent clause. The model, fonts and sounds keep their own licences, listed in the README.
+**Revisit if:** BDRC asks for another licence when the repository moves.
+
+---

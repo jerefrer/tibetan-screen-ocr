@@ -77,7 +77,9 @@ Something missing or wrong? [Tell us](https://github.com/jerefrer/tibetan-screen
 - [Notes for Linux](docs/linux.md)
 - [Why things are the way they are](DECISIONS.md)
 
-## Credits
+## Licence and credits
+
+The app is under the [MIT licence](LICENSE). What it uses keeps its own:
 
 - The [Yigdzin OCR model](https://huggingface.co/BDRC/tibetan-ocr) by BDRC (Apache-2.0), [converted to GGUF](https://huggingface.co/frerejeremy/tibetan-ocr-GGUF).
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT), with a small patch for the model's image-token positions (`third_party/llama.cpp/`).
