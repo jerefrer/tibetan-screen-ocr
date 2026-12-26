@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tibetan Screen OCR: copy Tibetan text from anything on your screen</title>
+<meta name="description" content="A free app for macOS, Windows and Linux. Drag over Tibetan text in a PDF, a picture or a video, and paste it as Unicode or Wylie. It works offline, on your own computer.">
+<link rel="canonical" href="https://jerefrer.github.io/tibetan-screen-ocr/">
+<link rel="icon" href="images/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="images/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tibetan Screen OCR">
+<meta property="og:title" content="Copy Tibetan from anything on your screen">
+<meta property="og:description" content="Drag over the text in a PDF, a picture or a video, and paste it as Unicode or Wylie. Free, offline, for macOS, Windows and Linux.">
+<meta property="og:url" content="https://jerefrer.github.io/tibetan-screen-ocr/">
+<meta property="og:image" content="https://jerefrer.github.io/tibetan-screen-ocr/images/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A Tibetan page with a line selected, and the same line pasted as text">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#8b1e2b">
+<link rel="preload" href="fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/jomolhari.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="top">
+      <div class="lockup">
+        <img src="images/icon.png" width="48" height="48" alt="">
+        <div><strong>Tibetan Screen OCR</strong><a class="by" href="https://www.bdrc.io"><i class="knot"></i>by the Buddhist Digital Resource Center</a></div>
+      </div>
+      <a class="plain" href="https://github.com/jerefrer/tibetan-screen-ocr">Source on GitHub</a>
+    </div>
+
+    <div class="pitch">
+      <h1>Copy Tibetan from anything on your screen</h1>
+      <div>
+        <p class="lead">Drag over the text in a PDF, a picture or a video, then paste it anywhere as real text. It works offline, on your own computer.</p>
+        <p class="get">
+          <a class="button" data-download href="https://github.com/jerefrer/tibetan-screen-ocr/releases/latest">Download</a>
+          <span>Free, for <a href="#download">macOS, Windows and Linux</a></span>
+        </p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="demo" aria-label="Demonstration">
+  <div class="wrap">
+    <p class="ask"><span id="ask">Try it here: drag over some of this text.</span> <button type="button" id="show-me">Show me</button></p>
+    <div class="leaf" id="leaf"><p lang="bo" id="page-text"></p><i class="corners" id="corners" hidden></i></div>
+    <div class="paste">
+      <div class="note">
+        <h2>What you paste</h2>
+        <output id="out" class="out" aria-live="polite"><span lang="bo">སེམས་ཅན་ཐམས་ཅད་བདེ་བ་དང་བདེ་བའི་རྒྱུ་དང་ལྡན་པར་གྱུར་ཅིག །</span></output>
+      </div>
+      <form class="choices" id="choices">
+        <fieldset><legend>Copied as</legend>
+          <div class="segments">
+            <label><input type="radio" name="script" value="tibetan" checked><span>Tibetan</span></label>
+            <label><input type="radio" name="script" value="wylie"><span>Wylie</span></label>
+          </div>
+        </fieldset>
+        <fieldset><legend>Line breaks</legend>
+          <div class="segments">
+            <label><input type="radio" name="lines" value="keep" checked><span>Keep</span></label>
+            <label><input type="radio" name="lines" value="join"><span>Join</span></label>
+          </div>
+        </fieldset>
+        <p>This page only shows the gesture: it already knows its text. The app reads whatever is on your screen.</p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="wrap split">
+  <div>
+    <h2>For PDFs that copy as nonsense</h2>
+    <p>Many Tibetan PDFs were made with fonts older than Unicode. Copy a line from one and you get stray letters and symbols. The app reads the page the way you see it, so the text comes out right.</p>
+    <p>It helps just as much with pictures, slides, subtitles, and websites that do not let you select their text.</p>
+  </div>
+  <dl class="compare">
+    <div><dt>On the page</dt><dd lang="bo">སེམས་ཅན་ཐམས་ཅད་བདེ་བ་དང་</dd></div>
+    <div class="bad"><dt>Copied from the PDF</dt><dd>&lt;è0&lt;-%,-*0&lt;-%+-/+è-/-+$-</dd></div>
+    <div class="good"><dt>Copied with the app</dt><dd lang="bo">སེམས་ཅན་ཐམས་ཅད་བདེ་བ་དང་</dd></div>
+  </dl>
+</section>
+
+<section class="wrap split shot-first">
+  <img class="shot" src="images/settings-capture.png" width="1560" height="1260" loading="lazy" alt="The app's settings: a preview of the selection beside the text to paste, the shortcut, the choice between Tibetan Unicode and Wylie, and line breaks">
+  <div>
+    <h2>Set it once, then forget it is there</h2>
+    <p>Press your shortcut, drag, paste. You choose the keys, Tibetan script or Wylie, and whether to keep the line breaks of the page.</p>
+    <p>A notification shows the copied text, or a sound says it is ready. After ten minutes without a capture, the app frees the memory it was using.</p>
+  </div>
+</section>
+
+<section class="private">
+  <div class="wrap split">
+    <h2>What you capture never leaves your computer</h2>
+    <div>
+      <p>The reading happens on your machine, with no account and no usage statistics. The app looks only at the area you drag over, and its log never contains the text.</p>
+      <p>It goes online for two things: to download its reading model from Hugging Face, once, and to look for new versions on GitHub, which you can turn off.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap reads">
+  <h2>How well it reads</h2>
+  <div class="columns">
+    <div><h3>Accuracy</h3><p>In our tests on screen captures in 26 typefaces, printed and cursive, about 97 characters out of 100 were right. Check Sanskrit mantras: their rarer signs are sometimes missed.</p></div>
+    <div><h3>Speed</h3><p>About a second on a Mac with Apple silicon, and 5 to 15 seconds on the other computers we tried. The first capture takes a little longer.</p></div>
+    <div><h3>A good selection</h3><p>Take whole lines, with a little space around them. A letter cut in half can be read as another one.</p></div>
+    <div><h3>Scanned books</h3><p>The app is made for text on a screen. For scanned books and pechas, use <a href="https://ocr.bdrc.io">BDRC’s OCR website</a>.</p></div>
+  </div>
+</section>
+
+<section class="wrap" id="download">
+  <h2>Download</h2>
+  <p class="under">The first time, a short guide helps you install the reading model, about 1.1 GB. After that the app works offline and keeps itself up to date.</p>
+  <ul class="systems">
+    <li>
+      <h3>macOS</h3>
+      <p>macOS 12 or later, Apple silicon and Intel. Signed and notarized by Apple.</p>
+      <p class="files"><a class="button" data-asset="_universal.dmg" href="https://github.com/jerefrer/tibetan-screen-ocr/releases/latest">Download for macOS</a></p>
+    </li>
+    <li>
+      <h3>Windows</h3>
+      <p>Windows 10 and 11, 64-bit. If Windows says it protected your PC, choose “More info”, then “Run anyway”: the installer is not signed yet.</p>
+      <p class="files"><a class="button" data-asset="_x64-setup.exe" href="https://github.com/jerefrer/tibetan-screen-ocr/releases/latest">Download for Windows</a></p>
+    </li>
+    <li>
+      <h3>Linux</h3>
+      <p>A first version, for 64-bit Intel and AMD computers, from Ubuntu 22.04. <a href="https://github.com/jerefrer/tibetan-screen-ocr/blob/main/docs/linux.md">Notes for Linux</a></p>
+      <p class="files"><a class="button" data-asset="_amd64.AppImage" href="https://github.com/jerefrer/tibetan-screen-ocr/releases/latest">Download the AppImage</a> <a data-asset="_amd64.deb" href="https://github.com/jerefrer/tibetan-screen-ocr/releases/latest">or the .deb</a></p>
+    </li>
+  </ul>
+  <p class="version"><span id="version"></span><a href="https://github.com/jerefrer/tibetan-screen-ocr/releases">All versions and what changed</a></p>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="bdrc" href="https://www.bdrc.io"><i class="knot"></i><span>Buddhist Digital Resource Center</span></a>
+    <p>Reads with BDRC’s <a href="https://huggingface.co/BDRC/tibetan-ocr">Yigdzin model</a>, running in <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a>. Developed by <a href="https://frerejeremy.me/">Jérémy Frère</a>.</p>
+    <p><a href="https://github.com/jerefrer/tibetan-screen-ocr/issues">Report a problem</a><a href="https://github.com/jerefrer/tibetan-screen-ocr">Source on GitHub</a></p>
+  </div>
+</footer>
+
+<div class="pill" id="pill" hidden><i></i>Reading the text…</div>
+<script src="site.js"></script>
+</body>
+</html>

@@ -589,3 +589,12 @@
 **Revisit if:** Tauri's plugin moves to `UNUserNotificationCenter`.
 
 ---
+
+## 2026-12-26 — The website: a page to try the gesture on, in `site/`
+**Chosen:** One static page in `site/`, published by a workflow with GitHub Pages. Its centre is a Tibetan page to drag over, whose text then appears below. The page knows its text and says so: no OCR runs in the browser. Fonts are served from the site. The README is for users; building, the command line and Linux have their own files in `docs/`.
+**Alternatives:** `docs/` as the Pages folder, as in Scribello and Mic Light (it would publish the specs and plans too). A video of the app (heavy, and nobody can touch it). The model in the browser (a gigabyte). Google Fonts (a third party, on a page about privacy).
+**Why:** The gesture is the whole product: doing it once explains more than a paragraph.
+**Trade-offs:** The Tibetan font must be rebuilt when the page's Tibetan text changes (`scripts/make-site-font.sh`). The address changes when the repository moves to BDRC: `canonical`, `og:url`, `og:image`, the links and the release lookup.
+**Revisit if:** The repository moves, or BDRC wants the page on its own domain.
+
+---
